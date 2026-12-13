@@ -1,0 +1,9 @@
+"quitMenu" = "Quit CommandTab";
+"quitButton" = "Quit";
+"activeStatus" = "CommandTab · Switch windows with ⌘ Tab";
+"permissionStatus" = "Allow CommandTab in System Settings → Privacy & Security → Accessibility.";
+"interruptedStatus" = "macOS is handling ⌘ Tab again. Quit and reopen CommandTab.";
+"shortcutError" = "Can’t take over ⌘ Tab";
+"shortcutRecovery" = "macOS still handles ⌘ Tab. Check CommandTab’s access in System Settings → Privacy & Security → Accessibility, then reopen CommandTab.";
+"emptyTitle" = "No windows to switch to";
+"minimizedHint" = "Minimized windows are in the Dock";

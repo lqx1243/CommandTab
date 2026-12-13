@@ -1,0 +1,9 @@
+"quitMenu" = "退出 CommandTab";
+"quitButton" = "退出";
+"activeStatus" = "CommandTab · 按 ⌘ Tab 切换窗口";
+"permissionStatus" = "请在系统设置的「隐私与安全性」中允许 CommandTab 使用辅助功能";
+"interruptedStatus" = "⌘ Tab 已交回系统。请退出并重新打开 CommandTab。";
+"shortcutError" = "无法接管 ⌘ Tab";
+"shortcutRecovery" = "系统仍会处理 ⌘ Tab。请检查「隐私与安全性」中的辅助功能授权，再打开 CommandTab。";
+"emptyTitle" = "当前桌面没有可切换的窗口";
+"minimizedHint" = "有窗口已最小化，可从程序坞恢复";

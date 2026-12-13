@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#4896FF"/>
+      <stop offset=".48" stop-color="#4362E8"/>
+      <stop offset="1" stop-color="#4433AD"/>
+    </linearGradient>
+    <linearGradient id="back" x2=".3" y2="1">
+      <stop stop-color="#B6FAFF"/>
+      <stop offset="1" stop-color="#5CB6F5"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E7EDFF"/>
+    </linearGradient>
+    <path id="tile" d="M394 100 H630 C729 100 778 100 831 128 C859 143 881 165 896 193 C924 246 924 295 924 394 V630 C924 729 924 778 896 831 C881 859 859 881 831 896 C778 924 729 924 630 924 H394 C295 924 246 924 193 896 C165 881 143 859 128 831 C100 778 100 729 100 630 V394 C100 295 100 246 128 193 C143 165 165 143 193 128 C246 100 295 100 394 100Z"/>
+  </defs>
+  <!-- Keep the optical margins of a macOS application icon. -->
+  <use href="#tile" fill="url(#base)"/>
+  <rect x="369" y="262" width="451" height="348" rx="57" fill="#273797" opacity=".23"/>
+  <rect x="369" y="251" width="451" height="348" rx="57" fill="url(#back)"/>
+  <path d="M372 344 H817" stroke="#3662CA" stroke-opacity=".36" stroke-width="10"/>
+  <g fill="#438CD4">
+    <circle cx="423" cy="300" r="13"/>
+    <circle cx="465" cy="300" r="13"/>
+    <circle cx="507" cy="300" r="13"/>
+  </g>
+  <rect x="204" y="421" width="476" height="372" rx="61" fill="#232875" opacity=".26"/>
+  <rect x="204" y="401" width="476" height="372" rx="61" fill="url(#paper)"/>
+  <path d="M205 499 H679" stroke="#BACBF7" stroke-width="10"/>
+  <g fill="#516CE3">
+    <circle cx="262" cy="452" r="14"/>
+    <circle cx="307" cy="452" r="14"/>
+    <circle cx="352" cy="452" r="14"/>
+  </g>
+</svg>

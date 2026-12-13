@@ -1,0 +1,250 @@
+import AppKit
+import ApplicationServices
+
+@main
+@MainActor
+final class CommandTab: NSObject, NSApplicationDelegate {
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = CommandTab()
+        application.delegate = delegate
+        withExtendedLifetime(delegate) { application.run() }
+    }
+
+    private let store: WindowStore
+    private let panel: SwitcherPanel
+    private let now: () -> DispatchTime
+    private let schedule: (DispatchTime, @escaping @MainActor @Sendable () -> Void) -> Void
+    private let commandDown: () -> Bool
+    private var frontPID: pid_t?
+    private lazy var hotKeys = HotKeys { [weak self] action in self?.handle(action) }
+    private lazy var status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private var permissionTimer: Timer?
+    private var previouslyTrusted = false
+    private var revision = 0
+    private var showAfter: DispatchTime?
+    private var emptyUntil: DispatchTime?
+
+    init(store: WindowStore = WindowStore(), panel: SwitcherPanel? = nil,
+         now: @escaping () -> DispatchTime = { .now() },
+         schedule: @escaping (DispatchTime, @escaping @MainActor @Sendable () -> Void) -> Void = {
+             DispatchQueue.main.asyncAfter(deadline: $0, execute: $1)
+         },
+         commandDown: @escaping () -> Bool = {
+             CGEventSource.flagsState(.combinedSessionState).contains(.maskCommand)
+         }) {
+        self.store = store
+        self.panel = panel ?? SwitcherPanel()
+        self.now = now
+        self.schedule = schedule
+        self.commandDown = commandDown
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        panel.onPick = { [weak self] index in
+            guard let self, self.hotKeys.isActive, self.hotKeys.hasGesture, self.showAfter != nil else { return }
+            self.hotKeys.cancel()
+            self.endGesture(.commit, clicked: index)
+        }
+        let menu = NSMenu()
+        menu.addItem(withTitle: AppStrings.current[.quitMenu], action: #selector(NSApplication.terminate(_:)),
+                     keyEquivalent: "")
+        status.menu = menu
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(activated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        center.addObserver(self, selector: #selector(displayOptionsChanged),
+                           name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification,
+                     NSWorkspace.activeSpaceDidChangeNotification] {
+            center.addObserver(self, selector: #selector(interrupted), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(interrupted),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+
+        if !AXIsProcessTrusted() {
+            let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        }
+        checkPermission()
+        permissionTimer = Timer.scheduledTimer(
+            timeInterval: 2, target: self, selector: #selector(checkPermission), userInfo: nil, repeats: true
+        )
+        permissionTimer?.tolerance = 0.5
+    }
+
+    @objc private func checkPermission() {
+        let trusted = AXIsProcessTrusted()
+        guard trusted != previouslyTrusted || status.button?.image == nil else { return }
+        if trusted {
+            guard hotKeys.start() else {
+                let alert = NSAlert()
+                alert.messageText = AppStrings.current[.shortcutError]
+                alert.informativeText = AppStrings.current[.shortcutRecovery]
+                alert.addButton(withTitle: AppStrings.current[.quitButton])
+                alert.runModal()
+                NSApp.terminate(nil)
+                return
+            }
+            observe(NSWorkspace.shared.frontmostApplication)
+        } else {
+            hotKeys.stop()
+            endGesture(.invalidate)
+            store.stop()
+        }
+        previouslyTrusted = trusted
+        updateStatus(trusted ? .activeStatus : .permissionStatus)
+    }
+
+    private func updateStatus(_ key: AppStrings.Key) {
+        let label = AppStrings.current[key]
+        status.button?.image = key == .activeStatus ? Self.menuIcon() :
+            NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: label)
+        status.button?.toolTip = label
+        status.button?.setAccessibilityLabel(label)
+    }
+
+    // A filled foreground window with a cut-out title bar. A template lets AppKit
+    // adapt the glyph to the menu bar background and selection state.
+    static func menuIcon() -> NSImage {
+        let icon = NSImage(size: NSSize(width: 20, height: 18), flipped: true) { _ in
+            NSColor.black.setFill()
+            let rear = NSBezierPath(roundedRect: NSRect(x: 5, y: 1, width: 14.5, height: 11.5),
+                                    xRadius: 2.5, yRadius: 2.5)
+            rear.appendRoundedRect(NSRect(x: 6.5, y: 2.5, width: 11.5, height: 8.5), xRadius: 1, yRadius: 1)
+            rear.windingRule = .evenOdd
+            rear.fill()
+            NSRect(x: 0, y: 4.5, width: 16, height: 13).fill(using: .clear)
+
+            let front = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 6, width: 14, height: 11),
+                                     xRadius: 2, yRadius: 2)
+            front.appendRoundedRect(NSRect(x: 2.5, y: 8.5, width: 10, height: 1.5), xRadius: 0.75, yRadius: 0.75)
+            front.windingRule = .evenOdd
+            front.fill()
+            return true
+        }
+        icon.isTemplate = true
+        icon.accessibilityDescription = AppStrings.current[.activeStatus]
+        return icon
+    }
+
+    @objc private func activated(_ notification: Notification) {
+        guard hotKeys.isActive,
+              let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              app.processIdentifier != getpid() else { return }
+        if hotKeys.hasGesture,
+           Self.isExternalActivation(app.processIdentifier, previous: frontPID, source: store.observedSource) {
+            hotKeys.cancel()
+            endGesture(.cancel)
+        }
+        observe(app)
+    }
+
+    private func observe(_ app: NSRunningApplication?) {
+        frontPID = app?.processIdentifier
+        store.observe(app)
+    }
+
+    static func isExternalActivation(_ pid: pid_t, previous: pid_t?, source: WindowSource?) -> Bool {
+        guard pid != getpid(), pid != previous else { return false }
+        // The system may report either end of an already verified host/helper pair.
+        if let source, source.acceptsFocus(from: previous), source.acceptsFocus(from: pid) { return false }
+        return true
+    }
+
+    @objc private func displayOptionsChanged(_ notification: Notification) {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { panel.finishAnimations() }
+    }
+
+    @objc private func interrupted(_ notification: Notification) {
+        guard hotKeys.isActive else { return }
+        hotKeys.cancel(includingCommitted: true)
+        endGesture(.invalidate)
+        if notification.name == NSWorkspace.activeSpaceDidChangeNotification {
+            observe(NSWorkspace.shared.frontmostApplication)
+        }
+    }
+
+    private func handle(_ action: HotKeys.Action) {
+        guard AXIsProcessTrusted() else {
+            checkPermission()
+            return
+        }
+        switch action {
+        case .forward:
+            advance()
+        case .commit:
+            endGesture(.commit)
+        case .interrupted:
+            endGesture(hotKeys.isActive ? .cancel : .invalidate)
+            if !hotKeys.isActive {
+                // Respect a disabled tap. Leave the system shortcut available.
+                hotKeys.stop()
+                store.stop()
+                updateStatus(.interruptedStatus)
+            }
+        }
+    }
+
+    func advance() {
+        if showAfter == nil {
+            emptyUntil = nil
+            panel.beginGesture()
+        }
+        // A quick tap commits without flashing the panel. Ignore late snapshots.
+        let deadline = showAfter ?? now() + .milliseconds(110)
+        showAfter = deadline
+        revision += 1
+        let token = revision
+        store.advance { [weak self] preview in
+            self?.schedule(deadline) { [weak self] in
+                guard let self, token == self.revision, self.commandDown() else { return }
+                switch preview {
+                case .empty(let minimized):
+                    self.presentEmptyNotice(hasMinimizedWindows: minimized)
+                case .selection(let windows, let selected):
+                    self.panel.show(count: windows.count, selected: selected) { index in
+                        let window = windows[index]
+                        return SwitcherPanel.Item(name: window.app.localizedName ?? "", title: window.title,
+                                                  icon: window.app.icon)
+                    }
+                }
+            }
+        }
+    }
+
+    private func presentEmptyNotice(hasMinimizedWindows: Bool) {
+        guard emptyUntil == nil else { return }
+        panel.showEmpty(hasMinimizedWindows: hasMinimizedWindows)
+        emptyUntil = now() + .milliseconds(hasMinimizedWindows ? 1600 : 850)
+    }
+
+    func endGesture(_ end: WindowStore.End, clicked: Int? = nil) {
+        revision += 1
+        let token = revision
+        let hadGesture = showAfter != nil
+        showAfter = nil
+        store.finish(end, clicked: clicked) { [weak self] minimized in
+            // An empty desktop is the only quick tap that needs visual feedback.
+            guard let self, hadGesture, token == self.revision else { return }
+            self.presentEmptyNotice(hasMinimizedWindows: minimized)
+            guard let deadline = self.emptyUntil else { return }
+            self.schedule(deadline) { [weak self] in
+                guard let self, token == self.revision else { return }
+                self.emptyUntil = nil
+                self.panel.hide(animated: true)
+            }
+        }
+        if end != .commit || emptyUntil == nil {
+            emptyUntil = nil
+            panel.hide(animated: end == .commit)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        permissionTimer?.invalidate()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+        hotKeys.stop()
+        store.stop()
+    }
+}
