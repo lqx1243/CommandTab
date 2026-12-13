@@ -4,7 +4,9 @@
 
 [简体中文](README.zh-CN.md)
 
-Switch between individual windows on macOS with **⌘ Tab**, even within the same app. Open two Finder windows and each gets its own entry. Tap once to return to the previous window and again to switch back.
+CommandTab is a lightweight macOS menu bar app that switches between individual windows with **⌘ Tab**. Open two Finder windows, click one and then the other, and tap ⌘ Tab to switch back.
+
+There’s no settings window. The menu has one item, **Quit CommandTab**. If you prefer a different layout or timing, you can [customize the source](#customize-your-build) and build your own copy.
 
 CommandTab is written in Swift with AppKit. AI tools assisted with development.
 
@@ -51,12 +53,24 @@ The build targets the local architecture, bundles the icon and translations, and
 
 The panel shows app icons and window titles. It follows the system's Chinese or English language preference and respects Reduce Motion. It lists windows on the current desktop of each display, skips hidden and minimized windows, and shows a short notice when the list is empty.
 
+## Customize your build
+
+If the panel briefly appears during quick taps, try changing `.milliseconds(110)` to `.milliseconds(180)` in [CommandTab.swift](Sources/CommandTab/CommandTab.swift). This delays the panel by another 70 ms. Releasing ⌘ still confirms the switch immediately.
+
+| What to change | Where to look |
+| --- | --- |
+| How long to hold Tab before cycling starts, and how quickly it speeds up | `Session.press` and `Session.tick` in [HotKeys.swift](Sources/CommandTab/HotKeys.swift) |
+| Card size and how many fit in a row | `cardSize` and `maxColumns` in [PanelLayout.swift](Sources/CommandTab/PanelLayout.swift) |
+| Fade timing | `Fade.Direction.duration` in [SwitcherPanel.swift](Sources/CommandTab/SwitcherPanel.swift) |
+
+Some [tests](Tests/CommandTabTests) check the original defaults. For the delay example, update the expected delay in [WindowStoreTests.swift](Tests/CommandTabTests/WindowStoreTests.swift) too. Review your changes, run `make test`, then [rebuild and install](#build-and-install) your copy.
+
 ## Access and privacy
 
 Accessibility is the only permission CommandTab requests. You can revoke it in System Settings at any time.
 
 - The session event filter reads key codes on key-down and key-up to identify Tab. It checks modifiers and Tab repeats, passing other keys through. It does not extract typed characters or log keystrokes.
-- Window matching uses Accessibility and system window metadata. The panel shows titles and icons. Recent window history holds up to 512 window identifiers in memory.
+- Window matching uses Accessibility and system window metadata. To identify windows owned by [helper processes](Sources/CommandTab/WindowSource.swift), the app also checks parent process IDs and app bundle paths. The panel shows titles and icons. Recent window history holds up to 512 window identifiers in memory.
 - The app does not capture screen contents, request Screen Recording or Input Monitoring, use the network, collect telemetry or install a login item.
 
 ## Update or remove

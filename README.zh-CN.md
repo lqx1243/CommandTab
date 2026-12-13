@@ -4,7 +4,9 @@
 
 [English](README.md)
 
-用 **⌘ Tab** 在 Mac 上切换到具体窗口。同一个应用的两份文档、两个访达窗口都可以分别选中。轻按一次回到上一个窗口，再按一次切回来。
+CommandTab 是一款轻量的 macOS 菜单栏工具，用 **⌘ Tab** 在各个窗口之间切换。试着打开两个访达窗口，依次点选它们，再轻按一次 ⌘ Tab，就能回到前一个窗口。
+
+软件没有设置面板，菜单里只有「退出 CommandTab」。想调整布局或切换节奏，可以[直接修改源码](#自定义)并在本机重新编译。
 
 CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
@@ -51,12 +53,24 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
 面板显示图标和标题，跟随系统的中英文语言偏好及「减弱动态效果」。只列出各显示器当前桌面的窗口，跳过已最小化、隐藏的窗口。若没有候选窗口，会给出简短提示。
 
+## 自定义
+
+如果快速切换时面板偶尔闪一下，可以试着把 [CommandTab.swift](Sources/CommandTab/CommandTab.swift) 里的 `.milliseconds(110)` 改成 `.milliseconds(180)`。面板会晚 70 毫秒出现，松开 ⌘ 仍然立即确认切换。
+
+| 想调整什么 | 去哪里改 |
+| --- | --- |
+| 按住 Tab 多久开始轮换、轮换如何加速 | [HotKeys.swift](Sources/CommandTab/HotKeys.swift) 的 `Session.press` 和 `Session.tick` |
+| 卡片大小、每行最多显示几项 | [PanelLayout.swift](Sources/CommandTab/PanelLayout.swift) 的 `cardSize` 和 `maxColumns` |
+| 淡入和淡出时长 | [SwitcherPanel.swift](Sources/CommandTab/SwitcherPanel.swift) 的 `Fade.Direction.duration` |
+
+部分[测试](Tests/CommandTabTests)会核对默认参数。以上面的显示延迟为例，改动后也要更新 [WindowStoreTests.swift](Tests/CommandTabTests/WindowStoreTests.swift) 里的预期延迟。检查改动后运行 `make test`，再[重新编译并安装](#从源码安装)。
+
 ## 权限和隐私
 
 CommandTab 只主动请求辅助功能授权。你可以随时在系统设置中撤销授权。
 
 - 全局事件过滤器读取按下和松开事件的键码以识别 Tab，并检查修饰键和 Tab 的重复状态。其他键直接放行。程序不提取输入字符，不保存按键记录。
-- 窗口识别使用辅助功能接口和系统窗口元数据。界面显示窗口标题和应用图标。最近使用历史只在内存中保留，最多 512 个窗口标识。
+- 窗口识别使用辅助功能接口和系统窗口元数据。为了识别[助手进程](Sources/CommandTab/WindowSource.swift)持有的窗口，程序还会核对父进程 ID 和应用包路径。界面显示窗口标题和应用图标。最近使用历史只在内存中保留，最多 512 个窗口标识。
 - 不截屏，不请求录屏或输入监控权限，不联网，不收集遥测，不添加登录项。
 
 ## 更新与移除
