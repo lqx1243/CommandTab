@@ -43,9 +43,12 @@ final class SwitcherPanel {
         displayFrame = screen?.visibleFrame ?? .zero
     }
 
-    func show(count: Int, selected: Int, itemAt: (Int) -> Item) {
+    /// Returns true only when a new selection panel appeared.
+    @discardableResult
+    func show(count: Int, selected: Int, itemAt: (Int) -> Item) -> Bool {
         guard let layout = PanelLayout(count: count, selected: selected, available: displayFrame.size)
-        else { return }
+        else { return false }
+        let firstPresentation = !panel.isVisible
         panel.ignoresMouseEvents = false
         resize(to: layout.size)
         // A snapshot is immutable until release. Only fetch icons for new visible
@@ -77,6 +80,7 @@ final class SwitcherPanel {
         }
         backdrop.cards.indicateScroll(layout)
         present()
+        return firstPresentation && panel.isVisible
     }
 
     func showEmpty(hasMinimizedWindows: Bool) {

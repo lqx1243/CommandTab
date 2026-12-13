@@ -61,6 +61,8 @@ The icon is visible by default. To hide it while the switcher is working, change
 
 To quit with the icon hidden, open the running app again in Finder. The icon returns until your next ⌘ Tab. Click it and choose **Quit CommandTab**. You can also select CommandTab in [Activity Monitor](https://support.apple.com/guide/activity-monitor/quit-a-process-actmntr1002/mac) and choose **Stop → Quit**. In Terminal, `pkill -TERM -x -u "$(id -u)" CommandTab` stops all processes named exactly `CommandTab` under your account.
 
+When the window list appears, the two windows in the icon slide past each other once and stay still until you release ⌘ or pick a window. Quick taps, empty desktops and hidden icons skip the animation. It also respects Reduce Motion. To keep a static icon, set `animateMenuBarIcon = false` in [CommandTab.swift](Sources/CommandTab/CommandTab.swift) and rebuild.
+
 ### Timing and layout
 
 If the panel briefly appears during quick taps, try changing `.milliseconds(110)` to `.milliseconds(180)` in [CommandTab.swift](Sources/CommandTab/CommandTab.swift). This delays the panel by another 70 ms. Releasing ⌘ still confirms the switch immediately.

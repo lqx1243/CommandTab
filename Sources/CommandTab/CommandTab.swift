@@ -7,6 +7,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     // Set to false to hide the icon while switching is available. Open the
     // running app again in Finder to reveal its Quit menu until the next switch.
     private static let showMenuBarIcon = true
+    private static let animateMenuBarIcon = true
 
     static func main() {
         let application = NSApplication.shared
@@ -23,6 +24,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     private var frontPID: pid_t?
     private lazy var hotKeys = HotKeys { [weak self] action in self?.handle(action) }
     private var status: NSStatusItem?
+    private let iconMotion = MenuIconMotion()
     private var permissionTimer: Timer?
     private var previouslyTrusted: Bool?
     private var revision = 0
@@ -101,6 +103,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatus(_ key: AppStrings.Key, reopened: Bool = false) {
+        iconMotion.reset()
         guard Self.shouldShowIcon(for: key, showWhenActive: Self.showMenuBarIcon, reopened: reopened) else {
             if let status { NSStatusBar.system.removeStatusItem(status) }
             status = nil
@@ -132,19 +135,19 @@ final class CommandTab: NSObject, NSApplicationDelegate {
 
     // A filled foreground window with a cut-out title bar. A template lets AppKit
     // adapt the glyph to the menu bar background and selection state.
-    static func menuIcon() -> NSImage {
+    static func menuIcon(offset: CGFloat = 0) -> NSImage {
         let icon = NSImage(size: NSSize(width: 20, height: 18), flipped: true) { _ in
             NSColor.black.setFill()
-            let rear = NSBezierPath(roundedRect: NSRect(x: 5, y: 1, width: 14.5, height: 11.5),
+            let rear = NSBezierPath(roundedRect: NSRect(x: 5 - offset, y: 1, width: 14.5, height: 11.5),
                                     xRadius: 2.5, yRadius: 2.5)
-            rear.appendRoundedRect(NSRect(x: 6.5, y: 2.5, width: 11.5, height: 8.5), xRadius: 1, yRadius: 1)
+            rear.appendRoundedRect(NSRect(x: 6.5 - offset, y: 2.5, width: 11.5, height: 8.5), xRadius: 1, yRadius: 1)
             rear.windingRule = .evenOdd
             rear.fill()
-            NSRect(x: 0, y: 4.5, width: 16, height: 13).fill(using: .clear)
+            NSRect(x: offset - 1, y: 4.5, width: 17, height: 13).fill(using: .clear)
 
-            let front = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 6, width: 14, height: 11),
+            let front = NSBezierPath(roundedRect: NSRect(x: 0.5 + offset, y: 6, width: 14, height: 11),
                                      xRadius: 2, yRadius: 2)
-            front.appendRoundedRect(NSRect(x: 2.5, y: 8.5, width: 10, height: 1.5), xRadius: 0.75, yRadius: 0.75)
+            front.appendRoundedRect(NSRect(x: 2.5 + offset, y: 8.5, width: 10, height: 1.5), xRadius: 0.75, yRadius: 0.75)
             front.windingRule = .evenOdd
             front.fill()
             return true
@@ -179,7 +182,10 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     }
 
     @objc private func displayOptionsChanged(_ notification: Notification) {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { panel.finishAnimations() }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.finishAnimations()
+            iconMotion.reset(on: status?.button)
+        }
     }
 
     @objc private func interrupted(_ notification: Notification) {
@@ -230,10 +236,14 @@ final class CommandTab: NSObject, NSApplicationDelegate {
                 case .empty(let minimized):
                     self.presentEmptyNotice(hasMinimizedWindows: minimized)
                 case .selection(let windows, let selected):
-                    self.panel.show(count: windows.count, selected: selected) { index in
+                    let appeared = self.panel.show(count: windows.count, selected: selected) { index in
                         let window = windows[index]
                         return SwitcherPanel.Item(name: window.app.localizedName ?? "", title: window.title,
                                                   icon: window.app.icon)
+                    }
+                    if appeared, Self.animateMenuBarIcon, let button = self.status?.button,
+                       !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                        self.iconMotion.setSwitching(true, on: button)
                     }
                 }
             }
@@ -247,6 +257,11 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     }
 
     func endGesture(_ end: WindowStore.End, clicked: Int? = nil) {
+        if end == .commit, let button = status?.button {
+            iconMotion.setSwitching(false, on: button)
+        } else {
+            iconMotion.reset(on: status?.button)
+        }
         revision += 1
         let token = revision
         let hadGesture = showAfter != nil
@@ -269,6 +284,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        iconMotion.reset()
         permissionTimer?.invalidate()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
