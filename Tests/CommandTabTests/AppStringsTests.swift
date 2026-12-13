@@ -31,3 +31,15 @@ import Testing
     let expected = AppStrings(preferences: Locale.preferredLanguages)
     #expect(CommandTab.menuIcon().accessibilityDescription == expected[.activeStatus])
 }
+
+@Test @MainActor func hidingTheMenuIconStillAllowsQuitAndWarnings() {
+    for show in [false, true] {
+        let normal = CommandTab.shouldShowIcon(for: .activeStatus, showWhenActive: show, reopened: false)
+        #expect(normal == show)
+        #expect(CommandTab.shouldShowIcon(for: .activeStatus, showWhenActive: show, reopened: true))
+        for warning in [AppStrings.Key.permissionStatus, .interruptedStatus] {
+            #expect(CommandTab.shouldShowIcon(for: warning, showWhenActive: show, reopened: false))
+            #expect(CommandTab.shouldShowIcon(for: warning, showWhenActive: show, reopened: true))
+        }
+    }
+}

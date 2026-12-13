@@ -6,7 +6,7 @@
 
 CommandTab 是一款轻量的 macOS 菜单栏工具，用 **⌘ Tab** 在各个窗口之间切换。试着打开两个访达窗口，依次点选它们，再轻按一次 ⌘ Tab，就能回到前一个窗口。
 
-软件没有设置面板，菜单里只有「退出 CommandTab」。想调整布局或切换节奏，可以[直接修改源码](#自定义)并在本机重新编译。
+软件没有设置面板，菜单里只有「退出 CommandTab」。想隐藏菜单栏图标、调整布局或切换节奏，可以[直接修改源码](#自定义)并在本机重新编译。
 
 CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
@@ -37,7 +37,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
    ```
 
 3. 访达会选中生成的应用。把它拖到「应用程序」或个人的 `~/Applications` 文件夹，**从最终位置首次打开**。
-4. 在「系统设置 → 隐私与安全性 → 辅助功能」允许 CommandTab。菜单栏的三角形变成双窗图标后即可使用。请避免让多个工具同时接管 ⌘ Tab。
+4. 在「系统设置 → 隐私与安全性 → 辅助功能」允许 CommandTab。默认情况下，菜单栏的三角形变成双窗图标后即可使用。请避免让多个工具同时接管 ⌘ Tab。
 
 `make app` 会在本机编译当前架构的程序，打包图标和中英文资源，再做本机临时签名和校验。无需运行远程安装脚本或关闭系统安全功能。这一步不会启动程序、申请或重置系统权限。
 
@@ -54,6 +54,14 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 面板显示图标和标题，跟随系统的中英文语言偏好及「减弱动态效果」。只列出各显示器当前桌面的窗口，跳过已最小化、隐藏的窗口。若没有候选窗口，会给出简短提示。
 
 ## 自定义
+
+### 菜单栏图标
+
+默认显示图标。想在正常使用时隐藏它，把 [CommandTab.swift](Sources/CommandTab/CommandTab.swift) 开头的 `showMenuBarIcon = true` 改成 `showMenuBarIcon = false`，再[重新编译并安装](#从源码安装)。缺少辅助功能授权或快捷键失效时，菜单栏仍会显示警告三角形。
+
+图标隐藏时，在访达里再次打开正在运行的 CommandTab，图标会重新出现，直到下一次按 ⌘ Tab。点图标即可选择「退出 CommandTab」。也可以在[活动监视器](https://support.apple.com/zh-hans/guide/activity-monitor/actmntr1002/10.14/mac/26)里选中 CommandTab，点「停止」再选「退出」。在终端运行 `pkill -TERM -x -u "$(id -u)" CommandTab` 会结束你当前账户下所有名称恰好为 `CommandTab` 的进程。
+
+### 切换节奏与布局
 
 如果快速切换时面板偶尔闪一下，可以试着把 [CommandTab.swift](Sources/CommandTab/CommandTab.swift) 里的 `.milliseconds(110)` 改成 `.milliseconds(180)`。面板会晚 70 毫秒出现，松开 ⌘ 仍然立即确认切换。
 

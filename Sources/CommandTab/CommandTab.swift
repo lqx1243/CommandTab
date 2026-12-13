@@ -4,6 +4,10 @@ import ApplicationServices
 @main
 @MainActor
 final class CommandTab: NSObject, NSApplicationDelegate {
+    // Set to false to hide the icon while switching is available. Open the
+    // running app again in Finder to reveal its Quit menu until the next switch.
+    private static let showMenuBarIcon = true
+
     static func main() {
         let application = NSApplication.shared
         let delegate = CommandTab()
@@ -18,9 +22,9 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     private let commandDown: () -> Bool
     private var frontPID: pid_t?
     private lazy var hotKeys = HotKeys { [weak self] action in self?.handle(action) }
-    private lazy var status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private var status: NSStatusItem?
     private var permissionTimer: Timer?
-    private var previouslyTrusted = false
+    private var previouslyTrusted: Bool?
     private var revision = 0
     private var showAfter: DispatchTime?
     private var emptyUntil: DispatchTime?
@@ -46,10 +50,6 @@ final class CommandTab: NSObject, NSApplicationDelegate {
             self.hotKeys.cancel()
             self.endGesture(.commit, clicked: index)
         }
-        let menu = NSMenu()
-        menu.addItem(withTitle: AppStrings.current[.quitMenu], action: #selector(NSApplication.terminate(_:)),
-                     keyEquivalent: "")
-        status.menu = menu
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(activated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         center.addObserver(self, selector: #selector(displayOptionsChanged),
@@ -74,7 +74,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
 
     @objc private func checkPermission() {
         let trusted = AXIsProcessTrusted()
-        guard trusted != previouslyTrusted || status.button?.image == nil else { return }
+        guard trusted != previouslyTrusted else { return }
         if trusted {
             guard hotKeys.start() else {
                 let alert = NSAlert()
@@ -95,12 +95,39 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         updateStatus(trusted ? .activeStatus : .permissionStatus)
     }
 
-    private func updateStatus(_ key: AppStrings.Key) {
+    // A hidden icon is never a reason to suppress a permission or shortcut warning.
+    static func shouldShowIcon(for key: AppStrings.Key, showWhenActive: Bool, reopened: Bool) -> Bool {
+        key != .activeStatus || showWhenActive || reopened
+    }
+
+    private func updateStatus(_ key: AppStrings.Key, reopened: Bool = false) {
+        guard Self.shouldShowIcon(for: key, showWhenActive: Self.showMenuBarIcon, reopened: reopened) else {
+            if let status { NSStatusBar.system.removeStatusItem(status) }
+            status = nil
+            return
+        }
+
+        if status == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            let menu = NSMenu()
+            menu.addItem(withTitle: AppStrings.current[.quitMenu], action: #selector(NSApplication.terminate(_:)),
+                         keyEquivalent: "")
+            item.menu = menu
+            status = item
+        }
+        guard let status else { return }
         let label = AppStrings.current[key]
         status.button?.image = key == .activeStatus ? Self.menuIcon() :
             NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: label)
         status.button?.toolTip = label
         status.button?.setAccessibilityLabel(label)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if status == nil && previouslyTrusted == true {
+            updateStatus(.activeStatus, reopened: true)
+        }
+        return false
     }
 
     // A filled foreground window with a cut-out title bar. A template lets AppKit
@@ -171,6 +198,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         }
         switch action {
         case .forward:
+            if !Self.showMenuBarIcon, status != nil, hotKeys.isActive { updateStatus(.activeStatus) }
             advance()
         case .commit:
             endGesture(.commit)

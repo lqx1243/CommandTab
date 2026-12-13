@@ -6,7 +6,7 @@
 
 CommandTab is a lightweight macOS menu bar app that switches between individual windows with **⌘ Tab**. Open two Finder windows, click one and then the other, and tap ⌘ Tab to switch back.
 
-There’s no settings window. The menu has one item, **Quit CommandTab**. If you prefer a different layout or timing, you can [customize the source](#customize-your-build) and build your own copy.
+There’s no settings window. The menu has one item, **Quit CommandTab**. You can [customize the source](#customize-your-build) to hide the menu bar icon, change the layout or adjust the timing.
 
 CommandTab is written in Swift with AppKit. AI tools assisted with development.
 
@@ -37,7 +37,7 @@ The deployment target is macOS 14. Building requires a **Swift 6** toolchain. In
    ```
 
 3. Finder selects the app. Drag it to Applications or `~/Applications` and **open it from its final location**.
-4. Enable CommandTab under **System Settings → Privacy & Security → Accessibility**. The menu bar triangle changes to two overlapping windows when ready. Avoid running two switchers that both handle ⌘ Tab.
+4. Enable CommandTab under **System Settings → Privacy & Security → Accessibility**. By default, the menu bar triangle changes to two overlapping windows when ready. Avoid running two switchers that both handle ⌘ Tab.
 
 The build targets the local architecture, bundles the icon and translations, and applies and verifies an ad hoc signature. It does not launch the app, request access or reset permissions. No remote installer or changes to system security settings are needed to compile it.
 
@@ -54,6 +54,14 @@ The build targets the local architecture, bundles the icon and translations, and
 The panel shows app icons and window titles. It follows the system's Chinese or English language preference and respects Reduce Motion. It lists windows on the current desktop of each display, skips hidden and minimized windows, and shows a short notice when the list is empty.
 
 ## Customize your build
+
+### Menu bar icon
+
+The icon is visible by default. To hide it while the switcher is working, change `showMenuBarIcon = true` to `showMenuBarIcon = false` near the top of [CommandTab.swift](Sources/CommandTab/CommandTab.swift), then [rebuild and install](#build-and-install). The warning triangle still appears if Accessibility access is missing or the shortcut stops working.
+
+To quit with the icon hidden, open the running app again in Finder. The icon returns until your next ⌘ Tab. Click it and choose **Quit CommandTab**. You can also select CommandTab in [Activity Monitor](https://support.apple.com/guide/activity-monitor/quit-a-process-actmntr1002/mac) and choose **Stop → Quit**. In Terminal, `pkill -TERM -x -u "$(id -u)" CommandTab` stops all processes named exactly `CommandTab` under your account.
+
+### Timing and layout
 
 If the panel briefly appears during quick taps, try changing `.milliseconds(110)` to `.milliseconds(180)` in [CommandTab.swift](Sources/CommandTab/CommandTab.swift). This delays the panel by another 70 ms. Releasing ⌘ still confirms the switch immediately.
 
