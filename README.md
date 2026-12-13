@@ -13,7 +13,7 @@ CommandTab is a lightweight macOS menu bar app. Use **⌘ Tab** to switch betwee
 
 Hold ⌘ and tap Tab to select a window. In this example, releasing ⌘ brings the **Downloads** window to the front.
 
-There’s no settings window. The menu has one item, **Quit CommandTab**. You can [customize the source](#customize-your-build) to hide the menu bar icon, change the layout or adjust the timing.
+There’s no settings window. The menu has one item, **Quit CommandTab**. You can [control the menu bar icon and its animation from Terminal](#menu-bar-icon), [check status as JSON](#check-status) or [customize the timing and layout in the source](#timing-and-layout).
 
 CommandTab is written in Swift with AppKit. AI tools assisted with development.
 
@@ -66,11 +66,40 @@ The panel respects Reduce Motion. It lists windows on the current desktop of eac
 
 ### Menu bar icon
 
-The icon is visible by default. To hide it while the switcher is working, change `showMenuBarIcon = true` to `showMenuBarIcon = false` near the top of [CommandTab.swift](Sources/CommandTab/CommandTab.swift), then [rebuild and install](#build-and-install). The warning triangle still appears if Accessibility access is missing or the shortcut stops working.
+Starting with 0.5.3, you can change either setting in Terminal. Both are on by default. CommandTab checks for changes about every two seconds and remembers your choices across launches. No restart or rebuild is needed.
+
+| Action | Terminal command |
+| --- | --- |
+| Hide the icon | `defaults write local.commandtab.CommandTab ShowMenuBarIcon -bool false` |
+| Show the icon | `defaults write local.commandtab.CommandTab ShowMenuBarIcon -bool true` |
+| Turn off the icon animation | `defaults write local.commandtab.CommandTab AnimateMenuBarIcon -bool false` |
+| Turn on the icon animation | `defaults write local.commandtab.CommandTab AnimateMenuBarIcon -bool true` |
+| Reset icon visibility | `defaults delete local.commandtab.CommandTab ShowMenuBarIcon` |
+| Reset icon animation | `defaults delete local.commandtab.CommandTab AnimateMenuBarIcon` |
+
+Hiding the icon keeps ⌘ Tab working. The warning triangle still appears if Accessibility access is missing or the shortcut stops working.
 
 To quit with the icon hidden, open the running app again in Finder. The icon returns until your next ⌘ Tab. Click it and choose **Quit CommandTab**. You can also select CommandTab in [Activity Monitor](https://support.apple.com/guide/activity-monitor/quit-a-process-actmntr1002/mac) and choose **Stop → Quit**. In Terminal, `pkill -TERM -x -u "$(id -u)" CommandTab` stops all processes named exactly `CommandTab` under your account.
 
-When the window list appears, the two windows in the icon slide past each other once and stay still until you release ⌘ or pick a window. Quick taps, empty desktops and hidden icons skip the animation. It also respects Reduce Motion. To keep a static icon, set `animateMenuBarIcon = false` in [CommandTab.swift](Sources/CommandTab/CommandTab.swift) and rebuild.
+When the window list appears, the two windows in the icon slide past each other once and stay still until you release ⌘ or pick a window. Quick taps, empty desktops, hidden icons and Reduce Motion skip the animation. The animation setting only affects the menu bar icon.
+
+### Check status
+
+For scripts and agents, run the executable inside the app bundle directly. From the project folder after building **0.5.3 or later**, run the following command. If you moved the app, replace `./build/CommandTab.app` with its installed path.
+
+```sh
+./build/CommandTab.app/Contents/MacOS/CommandTab --status
+```
+
+The command prints one line of JSON and exits without starting the switcher or requesting Accessibility access.
+
+```json
+{"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
+```
+
+`running` indicates whether another CommandTab instance is running. If a sandbox hides the graphical session and no instance is found, the value is `null`. Scripts should treat that as unknown. This field does not verify shortcut access.
+
+The other fields report preferences, including defaults. A temporary menu, a warning or Reduce Motion can change what you actually see.
 
 ### Timing and layout
 

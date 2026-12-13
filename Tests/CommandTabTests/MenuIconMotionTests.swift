@@ -2,6 +2,50 @@ import AppKit
 import Testing
 @testable import CommandTab
 
+@Test func menuIconPreferencesFollowIndependentWritesAndDeletion() throws {
+    let suite = "test.CommandTab.menu.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    func check(show: Bool, animate: Bool) throws {
+        let reopened = try #require(UserDefaults(suiteName: suite))
+        for store in [defaults, reopened] {
+            let prefs = MenuBarPreferences(defaults: store)
+            #expect(prefs.showIcon == show)
+            #expect(prefs.animateIcon == animate)
+        }
+    }
+    try check(show: true, animate: true)
+    defaults.set(false, forKey: "ShowMenuBarIcon")
+    try check(show: false, animate: true)
+    defaults.set(false, forKey: "AnimateMenuBarIcon")
+    try check(show: false, animate: false)
+    defaults.set(true, forKey: "ShowMenuBarIcon")
+    try check(show: true, animate: false)
+    defaults.set(false, forKey: "ShowMenuBarIcon")
+    defaults.removeObject(forKey: "ShowMenuBarIcon")
+    try check(show: true, animate: false)
+    defaults.removeObject(forKey: "AnimateMenuBarIcon")
+    try check(show: true, animate: true)
+    defaults.set("invalid", forKey: "ShowMenuBarIcon")
+    defaults.set("invalid", forKey: "AnimateMenuBarIcon")
+    try check(show: true, animate: true)
+}
+
+@Test func statusUsesOnlyRunningStateAndBooleanPreferences() throws {
+    let suite = "test.CommandTab.status.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(false, forKey: "ShowMenuBarIcon")
+    for running in [false, true] {
+        let json = try MenuBarPreferences(defaults: defaults).statusJSON(running: running)
+        let result = try JSONDecoder().decode([String: Bool].self, from: Data(json.utf8))
+        #expect(result == ["running": running, "showMenuBarIcon": false, "animateMenuBarIcon": true])
+    }
+    let unavailable = try MenuBarPreferences(defaults: defaults).statusJSON(running: nil)
+    let result = try JSONDecoder().decode([String: Bool?].self, from: Data(unavailable.utf8))
+    #expect(result == ["running": nil, "showMenuBarIcon": false, "animateMenuBarIcon": true])
+}
+
 @Test @MainActor func menuFramesRetainTemplateSizeAndAccessibilityLabel() {
     _ = NSApplication.shared
     #expect(MenuIconMotion.frames.count == 10)

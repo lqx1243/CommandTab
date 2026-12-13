@@ -1,19 +1,52 @@
 import AppKit
 import ApplicationServices
 
+struct MenuBarPreferences {
+    static let domain = Bundle.main.bundleIdentifier ?? "local.commandtab.CommandTab"
+    // A bare SwiftPM executable has no app bundle to select its defaults domain.
+    private static let store: UserDefaults = {
+        if Bundle.main.bundleIdentifier != nil { return .standard }
+        return UserDefaults(suiteName: domain) ?? .standard
+    }()
+
+    let showIcon: Bool
+    let animateIcon: Bool
+
+    init(defaults: UserDefaults = MenuBarPreferences.store) {
+        showIcon = defaults.object(forKey: "ShowMenuBarIcon") as? Bool ?? true
+        animateIcon = defaults.object(forKey: "AnimateMenuBarIcon") as? Bool ?? true
+    }
+
+    func statusJSON(running: Bool?) throws -> String {
+        let fields: [String: Bool?] = [
+            "running": running, "showMenuBarIcon": showIcon, "animateMenuBarIcon": animateIcon
+        ]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return String(decoding: try encoder.encode(fields), as: UTF8.self)
+    }
+}
+
 @main
 @MainActor
 final class CommandTab: NSObject, NSApplicationDelegate {
-    // Set to false to hide the icon while switching is available. Open the
-    // running app again in Finder to reveal its Quit menu until the next switch.
-    private static let showMenuBarIcon = true
-    private static let animateMenuBarIcon = true
-
-    static func main() {
+    static func main() throws {
+        // Exit before starting AppKit, requesting access or installing a keyboard filter.
+        if CommandLine.arguments.dropFirst().first == "--status" {
+            print(try MenuBarPreferences().statusJSON(running: otherInstanceRunning()))
+            return
+        }
         let application = NSApplication.shared
         let delegate = CommandTab()
         application.delegate = delegate
         withExtendedLifetime(delegate) { application.run() }
+    }
+
+    private static func otherInstanceRunning() -> Bool? {
+        let instances = NSRunningApplication.runningApplications(withBundleIdentifier: MenuBarPreferences.domain)
+        if instances.contains(where: { $0.processIdentifier != getpid() && !$0.isTerminated }) { return true }
+        // A sandboxed caller can get an empty list even while CommandTab is running.
+        return CGSessionCopyCurrentDictionary() == nil ? nil : false
     }
 
     private let store: WindowStore
@@ -24,8 +57,9 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     private var frontPID: pid_t?
     private lazy var hotKeys = HotKeys { [weak self] action in self?.handle(action) }
     private var status: NSStatusItem?
+    private var menuPreferences = MenuBarPreferences()
     private let iconMotion = MenuIconMotion()
-    private var permissionTimer: Timer?
+    private var settingsTimer: Timer?
     private var previouslyTrusted: Bool?
     private var revision = 0
     private var showAfter: DispatchTime?
@@ -67,16 +101,26 @@ final class CommandTab: NSObject, NSApplicationDelegate {
             let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
         }
-        checkPermission()
-        permissionTimer = Timer.scheduledTimer(
-            timeInterval: 2, target: self, selector: #selector(checkPermission), userInfo: nil, repeats: true
+        checkSettings()
+        settingsTimer = Timer.scheduledTimer(
+            timeInterval: 2, target: self, selector: #selector(checkSettings), userInfo: nil, repeats: true
         )
-        permissionTimer?.tolerance = 0.5
+        settingsTimer?.tolerance = 0.5
     }
 
-    @objc private func checkPermission() {
+    @objc private func checkSettings() {
+        let previous = menuPreferences
+        menuPreferences = MenuBarPreferences()
+        if previous.animateIcon && !menuPreferences.animateIcon {
+            iconMotion.reset(on: status?.button)
+        }
         let trusted = AXIsProcessTrusted()
-        guard trusted != previouslyTrusted else { return }
+        guard trusted != previouslyTrusted else {
+            // Leave a temporary Quit menu or ongoing animation alone on ordinary
+            // ticks. A disabled shortcut can still need a warning while trusted.
+            if menuPreferences.showIcon != previous.showIcon && hotKeys.isActive { updateStatus(.activeStatus) }
+            return
+        }
         if trusted {
             guard hotKeys.start() else {
                 let alert = NSAlert()
@@ -104,7 +148,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
 
     private func updateStatus(_ key: AppStrings.Key, reopened: Bool = false) {
         iconMotion.reset()
-        guard Self.shouldShowIcon(for: key, showWhenActive: Self.showMenuBarIcon, reopened: reopened) else {
+        guard Self.shouldShowIcon(for: key, showWhenActive: menuPreferences.showIcon, reopened: reopened) else {
             if let status { NSStatusBar.system.removeStatusItem(status) }
             status = nil
             return
@@ -199,12 +243,12 @@ final class CommandTab: NSObject, NSApplicationDelegate {
 
     private func handle(_ action: HotKeys.Action) {
         guard AXIsProcessTrusted() else {
-            checkPermission()
+            checkSettings()
             return
         }
         switch action {
         case .forward:
-            if !Self.showMenuBarIcon, status != nil, hotKeys.isActive { updateStatus(.activeStatus) }
+            if !menuPreferences.showIcon, status != nil, hotKeys.isActive { updateStatus(.activeStatus) }
             advance()
         case .commit:
             endGesture(.commit)
@@ -241,7 +285,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
                         return SwitcherPanel.Item(name: window.app.localizedName ?? "", title: window.title,
                                                   icon: window.app.icon)
                     }
-                    if appeared, Self.animateMenuBarIcon, let button = self.status?.button,
+                    if appeared, self.menuPreferences.animateIcon, let button = self.status?.button,
                        !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                         self.iconMotion.setSwitching(true, on: button)
                     }
@@ -285,7 +329,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         iconMotion.reset()
-        permissionTimer?.invalidate()
+        settingsTimer?.invalidate()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         hotKeys.stop()

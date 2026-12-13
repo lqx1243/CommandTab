@@ -13,7 +13,7 @@ CommandTab 是一款轻量的 macOS 菜单栏工具，用 **⌘ Tab** 在各个�
 
 按住 ⌘，点按 Tab 选择窗口。图中选中了「下载」，松开 ⌘ 就会切换到这个访达窗口。
 
-软件没有设置面板，菜单里只有「退出 CommandTab」。想隐藏菜单栏图标、调整布局或切换节奏，可以[直接修改源码](#自定义)并在本机重新编译。
+软件没有设置面板，菜单里只有「退出 CommandTab」。可以用终端[控制菜单栏图标和动效](#菜单栏图标)、[查询运行状态](#查询状态)，也可以[修改源码调整切换节奏与布局](#切换节奏与布局)。
 
 CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
@@ -66,11 +66,40 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
 ### 菜单栏图标
 
-默认显示图标。想在正常使用时隐藏它，把 [CommandTab.swift](Sources/CommandTab/CommandTab.swift) 开头的 `showMenuBarIcon = true` 改成 `showMenuBarIcon = false`，再[重新编译并安装](#从源码安装)。缺少辅助功能授权或快捷键失效时，菜单栏仍会显示警告三角形。
+图标和动效默认都开启。从 0.5.3 起，在「终端」运行对应的命令就能单独设置。CommandTab 大约每两秒检查一次，重新打开后也会保留你的选择。无需重启或重新编译。
+
+| 操作 | 终端命令 |
+| --- | --- |
+| 隐藏图标 | `defaults write local.commandtab.CommandTab ShowMenuBarIcon -bool false` |
+| 显示图标 | `defaults write local.commandtab.CommandTab ShowMenuBarIcon -bool true` |
+| 关闭图标动效 | `defaults write local.commandtab.CommandTab AnimateMenuBarIcon -bool false` |
+| 开启图标动效 | `defaults write local.commandtab.CommandTab AnimateMenuBarIcon -bool true` |
+| 清除图标显示偏好 | `defaults delete local.commandtab.CommandTab ShowMenuBarIcon` |
+| 清除图标动效偏好 | `defaults delete local.commandtab.CommandTab AnimateMenuBarIcon` |
+
+清除某项偏好会恢复该项默认值。隐藏图标后，⌘ Tab 仍可正常切换。缺少辅助功能授权或快捷键失效时，菜单栏仍会显示警告三角形。
 
 图标隐藏时，在访达里再次打开正在运行的 CommandTab，图标会重新出现，直到下一次按 ⌘ Tab。点图标即可选择「退出 CommandTab」。也可以在[活动监视器](https://support.apple.com/zh-hans/guide/activity-monitor/actmntr1002/10.14/mac/26)里选中 CommandTab，点「停止」再选「退出」。在终端运行 `pkill -TERM -x -u "$(id -u)" CommandTab` 会结束你当前账户下所有名称恰好为 `CommandTab` 的进程。
 
-窗口列表出现时，图标里的两扇窗口会左右交换位置，停住后不再循环。松开 ⌘ 或点击窗口时复位。快按、空桌面、隐藏图标或开启「减弱动态效果」时，图标不会动。喜欢静态图标的话，在 [CommandTab.swift](Sources/CommandTab/CommandTab.swift) 中设为 `animateMenuBarIcon = false` 并重新编译即可。
+窗口列表出现时，图标里的两扇窗口会左右交换位置，停住后不再循环。松开 ⌘ 或点击窗口时复位。快按、空桌面、隐藏图标或开启「减弱动态效果」时，图标不会动。动效开关只影响菜单栏图标，切换面板的淡入淡出保持原样。
+
+### 查询状态
+
+脚本或 agent 可以直接运行应用包里的可执行文件。编译 **0.5.3 或更新版本**后，在项目目录运行以下命令。如果已经移动应用，请把 `./build/CommandTab.app` 换成实际安装路径。
+
+```sh
+./build/CommandTab.app/Contents/MacOS/CommandTab --status
+```
+
+命令输出一行 JSON 后立即退出，不启动切换器，也不请求辅助功能授权。
+
+```json
+{"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
+```
+
+`running` 表示是否已有 CommandTab 实例在运行。若沙盒无法访问图形会话且未找到实例，返回 `null`，脚本应将其视为未知。这个字段不能判断快捷键是否可用。
+
+另两项返回图标和动效的偏好值，未设置时返回默认值。临时退出菜单、警告图标或「减弱动态效果」都可能影响实际显示。
 
 ### 切换节奏与布局
 
