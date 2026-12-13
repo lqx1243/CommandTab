@@ -1,64 +1,78 @@
-<img src="docs/app-icon.png" width="88" height="88" alt="两扇重叠的窗口">
+<img src="docs/app-icon.png" width="88" height="88" alt="Two overlapping windows">
 
 # CommandTab
 
-[English](README.en.md)
+[简体中文](README.zh-CN.md)
 
-用 **⌘ Tab** 在 Mac 上切换到具体窗口。同一个应用的两份文档、两个访达窗口都可以分别选中。轻按一次回到上一个窗口，再按一次切回来。
+Switch between individual windows on macOS with **⌘ Tab**, even within the same app. Open two Finder windows and each gets its own entry. Tap once to return to the previous window and again to switch back.
 
-## 从源码安装
+CommandTab is written in Swift with AppKit. AI tools assisted with development.
 
-发布包只提供源码。构建使用 Mac 自带的系统框架和 Swift 工具链，无第三方依赖，无需付费 Apple 开发者会员。
+## Review the code before building
 
-运行目标为 macOS 14 或更高版本。构建需要 **Swift 6** 工具链，可使用配套的 [Command Line Tools for Xcode](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) 或完整 Xcode。系统能否安装相应的工具链取决于 macOS 具体版本。当前已在 Apple 芯片 Mac 上验证。
+Download the source from **Code → Download ZIP** on the repository page and unzip it, or clone the repository.
 
-1. 从项目发布页下载 **Source code (zip)** 并解压，或用 Git 克隆仓库。
-2. 如果尚未安装开发工具，在「终端」运行 `xcode-select --install`，等安装完成。运行 `swift --version` 确认版本。
-3. 在终端输入 `cd `（留一个空格），将解压后的文件夹拖进终端并回车。确认当前目录下有 `Makefile`，然后运行下面的命令。
+> [!IMPORTANT]
+> **Review the exact source you downloaded before running any build or test command.** Build scripts can execute code on your Mac. Once you grant Accessibility access, CommandTab can filter keyboard events across apps and bring windows to the front.
+
+- Check [Makefile](Makefile) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
+- Inspect the [app source](Sources/CommandTab), especially the [keyboard filter](Sources/CommandTab/HotKeys.swift) and [window handling](Sources/CommandTab/DesktopWindow.swift). Look for malicious or unexpected behavior such as recording keystrokes, saving window titles or sending data over the network.
+- If you plan to run the [tests](Tests/CommandTabTests), review those files too.
+
+**Only build the copy you reviewed, and only if you trust it.** If anything looks suspicious, stop before compiling, running the app or granting access.
+
+## Build and install
+
+Build the app locally from source. It uses system frameworks and has no third-party dependencies. You do not need a paid Apple Developer membership.
+
+The deployment target is macOS 14. Building requires a **Swift 6** toolchain. Install a compatible version of [Command Line Tools for Xcode](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) or full Xcode. Toolchain availability depends on your macOS version. The build has been tested on Apple silicon.
+
+1. If you need the developer tools, run `xcode-select --install` in Terminal and wait for the installation to finish. Check the toolchain with `swift --version`.
+2. Type `cd ` in Terminal, including the trailing space, drag the extracted folder into Terminal and press Return. In the folder containing `Makefile`, run the following command.
 
    ```sh
    make app && open -R build/CommandTab.app
    ```
 
-4. 访达会选中生成的应用。把它拖到「应用程序」或个人的 `~/Applications` 文件夹，**从最终位置首次打开**。
-5. 在「系统设置 → 隐私与安全性 → 辅助功能」允许 CommandTab。菜单栏的三角形变成双窗图标后即可使用。请避免让多个工具同时接管 ⌘ Tab。
+3. Finder selects the app. Drag it to Applications or `~/Applications` and **open it from its final location**.
+4. Enable CommandTab under **System Settings → Privacy & Security → Accessibility**. The menu bar triangle changes to two overlapping windows when ready. Avoid running two switchers that both handle ⌘ Tab.
 
-`make app` 会在本机编译当前架构的程序，打包图标和中英文资源，再做本机临时签名和校验。无需运行远程安装脚本或关闭系统安全功能。这一步不会启动程序、申请或重置系统权限。
+The build targets the local architecture, bundles the icon and translations, and applies and verifies an ad hoc signature. It does not launch the app, request access or reset permissions. No remote installer or changes to system security settings are needed to compile it.
 
-## 使用
+## Controls
 
-| 操作 | 结果 |
+| Action | Result |
 | --- | --- |
-| 轻按 ⌘ Tab | 在最近用过的两扇窗口间往返 |
-| 按住 ⌘，点按 Tab | 按最近使用顺序逐个选择。松开 ⌘ 确认 |
-| 按住 ⌘ 和 Tab | 自动轮换并逐渐加速。松开 Tab 暂停 |
-| 点击窗口卡片 | 立即切换。单纯悬停不会改变键盘选择 |
-| 点菜单栏双窗图标并退出 | 恢复 macOS 的应用切换器 |
+| Tap ⌘ Tab | Toggle between the two most recently used windows |
+| Hold ⌘ and tap Tab | Step through the windows in recent-use order. Release ⌘ to switch |
+| Hold ⌘ and Tab | Cycle faster over time. Release Tab to pause |
+| Click a card | Switch immediately. Hovering preserves the keyboard selection |
+| Quit from the menu bar | Return ⌘ Tab to macOS |
 
-面板显示图标和标题，跟随系统的中英文语言偏好及「减弱动态效果」。只列出各显示器当前桌面的窗口，跳过已最小化、隐藏的窗口。若没有候选窗口，会给出简短提示。
+The panel shows app icons and window titles. It follows the system's Chinese or English language preference and respects Reduce Motion. It lists windows on the current desktop of each display, skips hidden and minimized windows, and shows a short notice when the list is empty.
 
-## 权限和隐私
+## Access and privacy
 
-只主动请求辅助功能授权。授权范围较广，建议在构建前先查看[按键处理](Sources/CommandTab/HotKeys.swift)、[窗口读取与置前](Sources/CommandTab/DesktopWindow.swift)和[构建步骤](Makefile)。
+Accessibility is the only permission CommandTab requests. You can revoke it in System Settings at any time.
 
-- 全局事件过滤器读取按下和松开事件的键码以识别 Tab，并检查修饰键和 Tab 的重复状态。其他键直接放行。程序不提取输入字符，不保存按键记录。
-- 窗口识别使用辅助功能接口和系统窗口元数据。界面显示窗口标题和应用图标。最近使用历史只在内存中保留，最多 512 个窗口标识。
-- 不截屏，不请求录屏或输入监控权限，不联网，不收集遥测，不添加登录项。
+- The session event filter reads key codes on key-down and key-up to identify Tab. It checks modifiers and Tab repeats, passing other keys through. It does not extract typed characters or log keystrokes.
+- Window matching uses Accessibility and system window metadata. The panel shows titles and icons. Recent window history holds up to 512 window identifiers in memory.
+- The app does not capture screen contents, request Screen Recording or Input Monitoring, use the network, collect telemetry or install a login item.
 
-## 更新与移除
+## Update or remove
 
-更新前从菜单栏退出，下载新版源码并重新构建，用新应用替换原位置的旧版本。临时签名随构建变化，系统可能要求重新授权。若快捷键没有生效，先检查辅助功能列表里允许的应用是否对应当前路径。
+For each update, [review the new source](#review-the-code-before-building) before rebuilding. Quit CommandTab from the menu bar and replace the app at the same location. A rebuild may change the local signature and require Accessibility access again. If the shortcut stops working, check that the permission refers to the current copy.
 
-卸载时退出应用，在辅助功能列表关闭 CommandTab，再将应用移到废纸篓。
+To uninstall, quit the app, turn off its Accessibility access and move the app to the Trash.
 
-## 兼容性与测试
+## Compatibility and tests
 
-特殊窗口可能缺失或无法置前。已有「系统设置」和「密码」可见却无法切入的反馈。Steam 主窗口已能列出，助手进程持有多个窗口时的焦点顺序仍需核实。全屏、跨桌面和外接显示器的表现也可能因应用而异。
+Some windows may be missing or resist activation. System Settings and Passwords have been reported to appear in the list without coming to the front. Steam's main window has appeared in the list, but focus order for multiple helper-owned windows still needs verification. Full-screen windows, Spaces and multiple displays can behave differently across apps.
 
-开发者可在已登录图形桌面的 Mac 上运行 `make test`。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。安装无需运行测试。
+Contributors can run `make test` in a logged-in graphical session. Tests use invisible windows in the test process, simulated key events and system window metadata. They do not send keystrokes to other apps. Tests are optional for installation.
 
-## 许可证
+## License
 
 Copyright © 2026 CommandTab contributors
 
-CommandTab 采用 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`）。你可以按该许可证使用、修改和再分发本软件。分发修改版时须保留相关声明，标明修改及日期，并遵守同一许可的相应源码提供要求。软件按现状提供，不作担保。完整条款见 [LICENSE](LICENSE)。
+CommandTab is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and redistribute it under that license. If you distribute a modified version, preserve the applicable notices, identify changes and dates, and follow the same license's corresponding source requirements. The software comes without warranty. See [LICENSE](LICENSE) for the full terms.
