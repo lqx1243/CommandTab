@@ -4,7 +4,14 @@
 
 [简体中文](README.zh-CN.md)
 
-CommandTab is a lightweight macOS menu bar app that switches between individual windows with **⌘ Tab**. Open two Finder windows, click one and then the other, and tap ⌘ Tab to switch back.
+CommandTab is a lightweight macOS menu bar app. Use **⌘ Tab** to switch between individual windows, even within the same app.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/switcher-en-dark.png">
+  <img src="docs/switcher-en-light.png" width="764" alt="CommandTab shows two Finder windows, Documents and Downloads, and Meeting Notes.txt in TextEdit. Downloads is selected.">
+</picture>
+
+Hold ⌘ and tap Tab to select a window. In this example, releasing ⌘ brings the **Downloads** window to the front.
 
 There’s no settings window. The menu has one item, **Quit CommandTab**. You can [customize the source](#customize-your-build) to hide the menu bar icon, change the layout or adjust the timing.
 
@@ -51,7 +58,9 @@ The build targets the local architecture, bundles the icon and translations, and
 | Click a card | Switch immediately. Hovering preserves the keyboard selection |
 | Quit from the menu bar | Return ⌘ Tab to macOS |
 
-The panel shows app icons and window titles. It follows the system's Chinese or English language preference and respects Reduce Motion. It lists windows on the current desktop of each display, skips hidden and minimized windows, and shows a short notice when the list is empty.
+Menus and notices follow your Mac’s language preference for English or Chinese. App names and window titles appear in their original language.
+
+The panel respects Reduce Motion. It lists windows on the current desktop of each display, skips hidden and minimized windows, and shows a short notice when the list is empty.
 
 ## Customize your build
 
