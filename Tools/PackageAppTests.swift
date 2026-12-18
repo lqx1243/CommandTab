@@ -55,9 +55,9 @@ func testPackaging() throws {
     precondition(rejects(try renamed.requireStopped(nil)))
     precondition(rejects(try renamed.requireStopped([renamed])))
     try renamed.requireStopped([development])
-    precondition(rejects(try requireAllStopped(nil)))
-    precondition(rejects(try requireAllStopped([development])))
-    try requireAllStopped([])
+    precondition(rejects(try requireAllStopped(nil, processCheck: { false })))
+    precondition(rejects(try requireAllStopped([development], processCheck: { false })))
+    try requireAllStopped([], processCheck: { false })
 
     let newer = try Installation(fixture("System/New.app", "0.5.10", "1"))!
     let both = try discover()
@@ -101,6 +101,21 @@ func testPackaging() throws {
 
     let original = try signed("Original", contents: "old")
     let updated = try signed("Updated", contents: "new")
+    // Intercept both the prompt and the launch. Never open a test bundle.
+    var prompts = [String](), launches = [[String]]()
+    func guide(_ app: Installation, explicit: Bool = false, accept: Bool = false) throws {
+        try openLoginGuide(app, explicit: explicit, confirm: { prompts.append($0); return accept },
+                           launch: { launches.append([$0] + $1) })
+    }
+    let valid = try Installation(original)!
+    precondition(rejects(try guide(legacy, explicit: true)))
+    precondition(rejects(try guide(valid)))
+    precondition(prompts == [original.path] && launches.isEmpty)
+    try guide(valid, accept: true)
+    try guide(valid, explicit: true)
+    let expected = ["/usr/bin/open", "-n", "-W", original.path, "--args", "--login-guide"]
+    precondition(prompts == [original.path, original.path] && launches == [expected, expected])
+
     // Resolve APP relative to the new source folder, even with other copies installed.
     let sourceFolder = root.appendingPathComponent("New Source")
     let toolsFolder = root.appendingPathComponent("我的工具 Tools")
@@ -128,30 +143,38 @@ func testPackaging() throws {
     let changed = try signingIdentityChanged(from: target, to: updated)
     precondition(!same && changed)
     var resets = 0
-    func replace(with source: URL, updating: Bool = true,
+    func replace(with source: URL, updating: Bool = true, processCheck: () -> Bool? = { false },
                  running: () throws -> [Installation]? = { [] }) throws {
         let staged = root.appendingPathComponent("Stage-\(UUID()).app")
         try files.copyItem(at: source, to: staged)
         try install(staged, at: target, previous: Installation(target), updating: updating,
-                    backupDirectory: backups, running: running) {
+                    backupDirectory: backups, running: running, processCheck: processCheck) {
             precondition(files.contentsEqual(atPath: target.path, andPath: source.path))
             resets += 1
         }
     }
-    try replace(with: original)
+    try replace(with: original, processCheck: { preconditionFailure("Identical bundles need no process scan") })
     precondition(rejects(try replace(with: updated, running: { nil })))
     precondition(rejects(try replace(with: updated, running: { [development] })))
     let damaged = try signed("Damaged", contents: "before")
     try Data("after".utf8).write(to: damaged.appendingPathComponent("Contents/Resources/message"))
+    precondition(rejects(try guide(Installation(damaged)!, explicit: true)))
+    precondition(launches.count == 2)
     precondition(rejects(try replace(with: damaged)))
     precondition(rejects(try signingIdentityChanged(from: damaged, to: updated)))
     precondition(files.contentsEqual(atPath: target.path, andPath: original.path) && resets == 0)
+    // Simulate a visible session with an empty Launch Services result and
+    // independent evidence of a running process or an unavailable process list.
+    for result: Bool? in [true, nil] {
+        precondition(rejects(try replace(with: updated, processCheck: { result })))
+        precondition(files.contentsEqual(atPath: target.path, andPath: original.path) && resets == 0)
+    }
     try replace(with: updated)
     let saved = try files.contentsOfDirectory(at: backups, includingPropertiesForKeys: [])
     precondition(saved.count == 1 && files.contentsEqual(atPath: original.path, andPath: saved[0].path))
     precondition(resets == 1)
     try replace(with: updated)
-    try replace(with: original, updating: false)
+    try replace(with: original, updating: false, processCheck: { preconditionFailure("make app never resets") })
     precondition(resets == 1)
 
     // An app can start during the backup or immediately after replacement.
@@ -166,5 +189,19 @@ func testPackaging() throws {
         precondition(files.contentsEqual(atPath: target.path, andPath: expected.path))
         precondition(resets == 1)
     }
-    print("Package paths, versions, signature matching and simulated Accessibility resets passed.")
+    // Launch Services still sees no apps. A second check must also guard
+    // against a process appearing during the backup or right after the swap.
+    for startsAt in [2, 3] {
+        var checks = 0
+        precondition(rejects(try replace(with: original, processCheck: {
+            checks += 1
+            return checks == startsAt
+        })))
+        let expected = startsAt == 2 ? updated : original
+        precondition(files.contentsEqual(atPath: target.path, andPath: expected.path))
+        precondition(checks == startsAt && resets == 1)
+    }
+    precondition(rejects(try guide(custom, explicit: true)))
+    precondition(launches.count == 2)
+    print("Package paths, guide selection, versions, signatures and simulated Accessibility resets passed.")
 }

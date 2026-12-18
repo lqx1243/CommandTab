@@ -26,7 +26,7 @@ Download the source from **Code → Download ZIP** on the repository page and un
 
 - Check [Makefile](Makefile), the [packaging script](Tools/PackageApp.swift) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
 - Inspect the [app source](Sources/CommandTab), especially the [keyboard filter](Sources/CommandTab/HotKeys.swift), [window handling](Sources/CommandTab/DesktopWindow.swift) and [Accessibility and login guides](Sources/CommandTab/SettingsGuide.swift). Look for malicious or unexpected behavior such as recording keystrokes, saving window titles or sending data over the network.
-- If you plan to run the [app tests](Tests/CommandTabTests) or [packaging tests](Tools/PackageAppTests.swift), review those files too.
+- Before running tests, review the [app tests](Tests/CommandTabTests), [packaging tests](Tools/PackageAppTests.swift) and [report checker](Tools/CheckTestReports.swift).
 
 **Only build the copy you reviewed, and only if you trust it.** If anything looks suspicious, stop before compiling, running the app or granting access.
 
@@ -83,7 +83,7 @@ Under [Open at Login](https://support.apple.com/guide/mac-help/mh15189/mac), cli
 
 While the card is visible, the guide reads only CommandTab’s own login status (`SMAppService.mainApp.status`) about once a second. It closes when macOS confirms the app is enabled. Manual additions may not appear in that status. **If CommandTab is already listed, click Close. Don’t add it again.**
 
-From the new source folder, `make login-guide` is a shortcut. If you have multiple copies, use `make login-guide APP="/Applications/CommandTab.app"`. This shortcut refuses versions older than 0.5.4.
+When `make login-guide` finds one copy automatically, check its path. Type `y` only if you trust that copy. Press Return to cancel. For multiple copies or a non-interactive shell, specify a trusted path with `make login-guide APP="/Applications/CommandTab.app"`. The tool rejects versions older than 0.5.4 and checks the signature before opening the app. An ad hoc signature cannot establish who built the app.
 
 ## Controls
 
@@ -134,7 +134,7 @@ The command prints one line of JSON and exits. It doesn’t start the switcher, 
 {"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
 ```
 
-`running` checks for another process with the same bundle identifier. **The login guide also counts**, so `true` alone doesn’t confirm that window switching is active. If a sandbox hides the graphical session and no instance is found, the value is `null` (unknown). Use `make locations` in the source folder to check paths and versions.
+`running` is `true` when the caller sees another process with the same bundle identifier. **The login guide also counts.** A value of `false` means the caller can see the graphical session but found no instance. A restricted caller can still miss one. If neither an instance nor the session is visible, the value is `null` (unknown). This field cannot confirm shortcut availability or a safe permission reset. Use `make locations` for paths and versions.
 
 The other fields report preferences, including defaults. A temporary menu, a warning or Reduce Motion can change what you actually see.
 
@@ -213,6 +213,8 @@ Before replacing the app, the updater saves the old copy in **`.build/` inside t
 - If **the check confirms a mismatch**, the updater runs `/usr/bin/tccutil reset Accessibility local.commandtab.CommandTab` only after successfully replacing the app. You must grant access yourself when you reopen the app.
 - If **the comparison fails with an error**, the update stops before replacement and leaves the record untouched.
 
+When a signature mismatch calls for a reset, the updater also checks process names for your account. It does not read command-line arguments. If a process named `CommandTab` is present or the check is unavailable, the updater stops without resetting access. An unrelated process with that name can also block the reset. If replacement already succeeded, the error tells you the update is installed.
+
 The reset affects only Accessibility for `local.commandtab.CommandTab` in your account, across **all copies**. Login items stay unchanged. Identical bundles, failed builds or replacements, `make app` and launching without access never trigger a reset.
 
 Ad hoc signatures are tied to a specific build. Even rebuilding the same version in a different source folder can change the signature. If the updater kept the record, try ⌘ Tab before changing permissions.
@@ -247,7 +249,7 @@ Quit the app, remove its [login item](#open-at-login) if you added one, turn off
 
 Some windows may be missing or resist activation. System Settings and Passwords have been reported to appear in the list without coming to the front. Steam's main window has appeared in the list, but focus order for multiple helper-owned windows still needs verification. Full-screen windows, Spaces and multiple displays can behave differently across apps.
 
-Contributors can run `make test` in a logged-in graphical session. It covers switching, guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. Run `make test-package` to check install paths, version comparisons and signature changes on temporary signed apps. The tests simulate permission resets. Tests are optional for installation.
+Contributors can run `make test` in a logged-in graphical session. It covers switching, guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. The report checker compares both reports with the full list of compiled tests. Run `make test-package` to check install paths, version comparisons and signature changes on temporary signed apps. The tests simulate guide launches and permission resets. Tests are optional for installation.
 
 ## License
 

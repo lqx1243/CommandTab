@@ -42,13 +42,13 @@ test-package: Tools/PackageApp.swift Tools/PackageAppTests.swift
 
 # Closing the focused NSWindow in an accessory process can end the AppKit
 # session while another test is still waiting for a timer or the Dock.
-# Require fresh, complete reports even if a runner exits early with status 0.
+# Check both reports against the same compiled tests, even if a runner exits early with status 0.
 # Run Swift Testing serially so AppKit setup cannot starve the synthetic Tab sequence.
 FOCUS_TEST := sameApplicationWindowsWithIdenticalTitles
 test:
 	@mkdir -p .build
 	@: > .build/tests.xml && : > .build/focus.xml
 	swift test --no-parallel --disable-xctest $(TEST_FLAGS) --skip "$(FOCUS_TEST)" --xunit-output .build/tests.xml
-	@test "$$(xmllint --xpath 'count(//testcase[not(skipped)])' .build/tests.xml)" -gt 0
 	swift test --disable-xctest --skip-build --filter "$(FOCUS_TEST)" --xunit-output .build/focus.xml
-	@test "$$(xmllint --xpath 'count(//testcase[starts-with(@name,"$(FOCUS_TEST)") and not(skipped)])' .build/focus.xml)" = 1
+	swift test list --skip-build --disable-xctest > .build/test-list.txt
+	swift Tools/CheckTestReports.swift .build/test-list.txt .build/tests.xml .build/focus.xml "$(FOCUS_TEST)"

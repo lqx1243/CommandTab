@@ -31,6 +31,15 @@ import Testing
     try check(show: true, animate: true)
 }
 
+@Test @MainActor func statusDistinguishesAnUnseenInstanceFromAnUnavailableSession() {
+    let other = TestProcess(-1, .accessory, nil)
+    #expect(CommandTab.otherInstanceRunning(in: [other], sessionVisible: false) == true)
+    other.exited = true
+    #expect(CommandTab.otherInstanceRunning(in: [.current, other], sessionVisible: true) == false)
+    #expect(CommandTab.otherInstanceRunning(in: [.current, other], sessionVisible: false) == nil)
+    #expect(CommandTab.otherInstanceRunning(in: [], sessionVisible: false) == nil)
+}
+
 @Test func statusUsesOnlyRunningStateAndBooleanPreferences() throws {
     let suite = "test.CommandTab.status.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))

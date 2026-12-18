@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
@@ -5,6 +6,30 @@ import Testing
 @testable import CommandTab
 
 private let tab = Int64(kVK_Tab)
+
+@Test @MainActor func delegateCancelsSwitchingOnlyWhenAnotherApplicationActivates() throws {
+    _ = NSApplication.shared
+    let delegate = CommandTab()
+    let keys = HotKeys { _ in }
+    defer { keys.stop() }
+    func activate(_ app: NSRunningApplication) {
+        let notification = Notification(name: NSWorkspace.didActivateApplicationNotification,
+                                        userInfo: [NSWorkspace.applicationUserInfoKey: app])
+        delegate.handleActivation(notification, keys: keys)
+    }
+    // A prohibited process never requests a live AX observer.
+    let first = TestProcess(-1, .prohibited, nil)
+    activate(first)
+    let captured = try routeTab(keys, .keyDown, .maskCommand)
+    try #require(captured && keys.hasGesture)
+    activate(.current)
+    activate(first)
+    #expect(keys.hasGesture)
+    activate(TestProcess(-2, .prohibited, nil))
+    #expect(!keys.hasGesture)
+    let release = try routeTab(keys, .keyUp, [])
+    #expect(release)
+}
 
 @Test func copyPasteAndOtherTabShortcutsPassThrough() {
     var filter = ShortcutFilter()

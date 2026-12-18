@@ -19,8 +19,9 @@ final class WindowStore {
     private var state = SwitcherState<DesktopWindow>()
     private var hasMinimizedWindows = false
     private var observer: AXObserver?
-    private let observed = OSAllocatedUnfairLock<WindowSource?>(initialState: nil)
-    var observedSource: WindowSource? { observed.withLock { $0 } }
+    // A verified host/helper pair shares activation even when AX notifications are unavailable.
+    private let activation = OSAllocatedUnfairLock<WindowSource?>(initialState: nil)
+    var activationSource: WindowSource? { activation.withLock { $0 } }
     private let context = OSAllocatedUnfairLock(initialState: 0)
 
     init(queue: DispatchQueue = DispatchQueue(label: "CommandTab.windows", qos: .userInitiated),
@@ -97,11 +98,13 @@ final class WindowStore {
     // Workspace notifications cover application changes. Only the frontmost process
     // needs an AX observer to notice focus moving between its own windows.
     func observe(_ app: NSRunningApplication?,
-                 resolve: @escaping (NSRunningApplication) -> WindowSource? = WindowSource.observedSource) {
+                 resolve: @escaping (NSRunningApplication) -> WindowSource? = WindowSource.observedSource,
+                 addNotification: @escaping (AXObserver, AXUIElement, CFString, UnsafeMutableRawPointer?) -> AXError
+                    = AXObserverAddNotification) {
         queue.async { [self] in
             removeObserver()
             guard let app, let source = resolve(app) else { return }
-            observed.withLock { $0 = source }
+            activation.withLock { $0 = source }
             let pid = source.pid
             let element = AXUIElementCreateApplication(pid)
             var newObserver: AXObserver?
@@ -113,7 +116,7 @@ final class WindowStore {
             if result == .success, let newObserver {
                 let context = Unmanaged.passUnretained(self).toOpaque()
                 if Self.registerNotifications({
-                    AXObserverAddNotification(newObserver, element, $0, context)
+                    addNotification(newObserver, element, $0, context)
                 }) {
                     observer = newObserver
                     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(newObserver), .commonModes)
@@ -125,7 +128,7 @@ final class WindowStore {
 
     private func focusChanged(_ sender: AXObserver, changed: AXUIElement, mainChanged: Bool) {
         queue.async { [self] in
-            guard sender === observer, let source = observedSource,
+            guard sender === observer, let source = activationSource,
                   source.acceptsFocus(from: NSWorkspace.shared.frontmostApplication?.processIdentifier) else { return }
             // Keep the actual event target during rapid A → B → C changes. Some
             // apps send the application element instead, requiring a fresh read.
@@ -142,6 +145,6 @@ final class WindowStore {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
         observer = nil
-        observed.withLock { $0 = nil }
+        activation.withLock { $0 = nil }
     }
 }

@@ -98,9 +98,9 @@ import Testing
         Issue.record("Nonempty desktops should not trigger the minimized scan")
         return false
     }, raise: { targets.append($0.id) })
-    store.observe(.current) { WindowSource($0) }
+    store.observe(.current, resolve: { WindowSource($0) })
     queue.sync {}
-    #expect(store.observedSource?.pid == getpid())
+    #expect(store.activationSource?.pid == getpid())
     // The previously focused window must outrank the second entry in the list.
     queue.suspend()
     store.advance { _ in }
@@ -125,9 +125,17 @@ import Testing
     }
     queue.sync {}
     #expect(targets == [windows[1].id, windows[2].id])
+
+    // A helper that rejects both AX notifications still shares activation with its host.
+    let host = TestProcess(-1, .regular, "/Example/Client")
+    store.observe(.current, resolve: { WindowSource($0, application: host) },
+                  addNotification: { _, _, _, _ in .notificationUnsupported })
+    queue.sync {}
+    #expect(store.activationSource?.application === host)
+    #expect(!CommandTab.isExternalActivation(host.processIdentifier, previous: getpid(), source: store.activationSource))
     store.stop()
     queue.sync {}
-    #expect(store.observedSource == nil)
+    #expect(store.activationSource == nil)
 }
 
 @Test @MainActor func minimizedWindowIsDetectedButNeverRestoredByHintOrCommit() async throws {

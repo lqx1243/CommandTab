@@ -26,7 +26,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
 - 检查 [Makefile](Makefile)、[打包脚本](Tools/PackageApp.swift) 和 [Package.swift](Package.swift)，确认有没有意料之外的命令、下载或依赖。
 - 检查[应用源码](Sources/CommandTab)，尤其是[按键过滤](Sources/CommandTab/HotKeys.swift)、[窗口处理](Sources/CommandTab/DesktopWindow.swift)和[辅助功能与登录引导](Sources/CommandTab/SettingsGuide.swift)。留意记录按键、保存窗口标题、向外发送数据等恶意或异常行为。
-- 如果打算运行测试，也请先审核[应用测试](Tests/CommandTabTests)和[打包工具测试](Tools/PackageAppTests.swift)。
+- 如果打算运行测试，也请先审核[应用测试](Tests/CommandTabTests)、[打包工具测试](Tools/PackageAppTests.swift)和[报告校验工具](Tools/CheckTestReports.swift)。
 
 **自行检查并确认可信后，再在本机编译你审核过的那份源码。** 如有疑虑，请先停止，不要编译、运行或授予权限。
 
@@ -83,7 +83,7 @@ CommandTab 约每两秒用 `AXIsProcessTrusted()` 检查一次当前进程的授
 
 提示卡显示期间，引导约每秒读取一次 CommandTab 自身的登录项状态（`SMAppService.mainApp.status`）。系统确认启用后，提示卡会自动关闭。手动添加后，系统可能不会同步这一状态。**如果列表里已有 CommandTab，点「关闭」即可，无需重复添加。**
 
-也可以在新版源码目录运行 `make login-guide`。如果有多份应用，用 `make login-guide APP="/Applications/CommandTab.app"` 指定路径。这个快捷命令会拒绝启动低于 0.5.4 的版本。
+在源码目录运行 `make login-guide` 时，若自动找到一份应用，终端会先显示路径。只在确认是自己信任的副本时输入 `y`，直接回车会取消。多份副本或非交互调用请用 `make login-guide APP="/Applications/CommandTab.app"` 指定实际路径。工具会拒绝低于 0.5.4 的版本，并在打开前核对签名完整性。临时签名无法证明应用来自谁。
 
 ## 使用
 
@@ -134,7 +134,7 @@ CommandTab 约每两秒用 `AXIsProcessTrusted()` 检查一次当前进程的授
 {"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
 ```
 
-`running` 只表示是否存在其他使用相同应用标识的进程。**登录引导也算在内**，所以 `true` 无法确认窗口切换是否生效。若沙盒无法访问图形会话且未找到实例，返回 `null`，表示未知。在源码目录运行 `make locations` 可核对路径和版本。
+`running` 查询其他同标识进程。发现实例返回 `true`，**登录引导也算在内**。图形会话可见但当前查询未发现实例时返回 `false`，受限环境仍可能漏报。未发现实例且图形会话不可见时返回 `null`（未知）。这个字段无法判断快捷键是否生效，也不能作为清理授权的依据。可在源码目录运行 `make locations` 核对路径和版本。
 
 另两项返回图标和动效的偏好值，未设置时返回默认值。临时退出菜单、警告图标或「减弱动态效果」都可能影响实际显示。
 
@@ -213,6 +213,8 @@ make update APP="../Mac Tools/CommandTab.app"
 - **确认不匹配**时，只有成功替换应用后，更新工具才会执行 `/usr/bin/tccutil reset Accessibility local.commandtab.CommandTab`。重新打开应用后，需要你亲自授权。
 - **比较出错**时，更新会在替换前停止，原有授权记录不变。
 
+仅在签名不兼容、准备重置时，更新工具会用当前用户的进程名复核系统应用列表，不读取命令行参数。检测到名为 `CommandTab` 的进程或无法完成复核时，工具会停止，不会重置授权。同名的其他程序也可能让更新暂停。若已替换应用，终端会说明安装已完成。
+
 重置仅限当前用户对 `local.commandtab.CommandTab` 的辅助功能授权，影响**所有同标识副本**。登录项不变。内容相同、构建或替换失败、仅运行 `make app`、启动时缺少授权，都不会触发重置。
 
 临时签名与具体构建绑定。即使版本号相同，换一个源码目录编译也可能使签名变化。如果更新保留了授权记录，先试 ⌘ Tab，切换正常就无需改权限。
@@ -247,7 +249,7 @@ tccutil reset Accessibility local.commandtab.CommandTab
 
 特殊窗口可能缺失或无法置前。已有「系统设置」和「密码」可见却无法切入的反馈。Steam 主窗口已能列出，助手进程持有多个窗口时的焦点顺序仍需核实。全屏、跨桌面和外接显示器的表现也可能因应用而异。
 
-开发者可在已登录图形桌面的 Mac 上运行 `make test`，检查窗口切换、引导卡片的布局和状态处理。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。`make test-package` 会用临时签名副本检查安装路径、版本比较和签名变化，只模拟权限重置。安装无需运行测试。
+开发者可在已登录图形桌面的 Mac 上运行 `make test`，检查窗口切换、引导卡片的布局和状态处理。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。[报告校验工具](Tools/CheckTestReports.swift)会按已编译的测试清单逐项核对两组报告。`make test-package` 会用临时签名副本检查安装路径、版本比较和签名变化，并模拟引导启动与权限重置。安装无需运行测试。
 
 ## 许可证
 

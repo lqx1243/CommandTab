@@ -115,6 +115,32 @@ func runningApps() throws -> [Installation]? {
     }
 }
 
+// Only used before a shared Accessibility reset. If Launch Services missed a
+// switcher or guide, its executable name can still be visible to the kernel.
+// Read this user's process names, never command lines. A partial view is unsafe.
+func commandTabProcessExists() -> Bool? {
+    var query = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(bitPattern: geteuid())]
+    let stride = MemoryLayout<kinfo_proc>.stride
+    var size = 0
+    guard sysctl(&query, 4, nil, &size, nil, 0) == 0, size > 0 else { return nil }
+    // Allow for new processes between sizing and reading the snapshot.
+    var entries = [kinfo_proc](repeating: kinfo_proc(), count: size / stride + 16)
+    size = entries.count * stride
+    guard sysctl(&query, 4, &entries, &size, nil, 0) == 0, size % stride == 0 else { return nil }
+    let current = getpid(), parent = getppid()
+    var sawSelf = false, sawParent = false
+    for var entry in entries.prefix(size / stride) {
+        let pid = entry.kp_proc.p_pid
+        if pid == current { sawSelf = true }
+        if pid == parent { sawParent = true }
+        let matches = withUnsafeBytes(of: &entry.kp_proc.p_comm) {
+            $0.prefix(while: { $0 != 0 }).elementsEqual("CommandTab".utf8)
+        }
+        if matches { return true }
+    }
+    return sawSelf && sawParent ? false : nil
+}
+
 // Inspect only direct children of the two Applications folders. A running
 // copy counts wherever it lives, even if it is the project's build.
 func installations(in roots: [URL], running: [Installation], local: URL,
@@ -162,6 +188,31 @@ func select(_ apps: [Installation], running: [Installation]?, listOnly: Bool) th
     return apps[0]
 }
 
+func confirmGuidePath(_ path: String) -> Bool {
+    guard isatty(STDIN_FILENO) == 1, isatty(STDERR_FILENO) == 1 else { return false }
+    let prompt = "Open the login guide from \(path.debugDescription)? Only continue if you trust this copy. [y/N] "
+    FileHandle.standardError.write(Data(prompt.utf8))
+    return readLine()?.lowercased() == "y"
+}
+
+func openLoginGuide(_ app: Installation, explicit: Bool,
+                    confirm: (String) -> Bool, launch: (String, [String]) throws -> Void) throws {
+    // Old builds ignore the flag and would start another switcher.
+    guard app.supportsLoginGuide else {
+        throw Failure("The built-in guide requires CommandTab 0.5.4 or later. Update this copy first.")
+    }
+    // Anyone can sign a local build with the same identifier. Verify integrity
+    // and let the user choose the path instead of inferring who built it.
+    guard explicit || confirm(app.url.path) else {
+        throw Failure("Guide not opened. Select a trusted copy with APP=\"/path/to/CommandTab.app\".")
+    }
+    guard try Installation(app.url) == app,
+          SecStaticCodeCheckValidity(try staticCode(app.url), validationFlags, nil) == errSecSuccess else {
+        throw Failure("The selected app changed or its signature is invalid. Guide not opened.")
+    }
+    try launch("/usr/bin/open", ["-n", "-W", app.url.path, "--args", "--login-guide"])
+}
+
 func package() throws {
     let action = CommandLine.arguments.last
     guard ["app", "update", "locations", "login-guide"].contains(action) else {
@@ -183,11 +234,7 @@ func package() throws {
         if let buildOnly, action == "locations" { print("[build only] \(buildOnly.description)") }
         guard let selected = try select(choices, running: running, listOnly: action == "locations") else { return }
         if action == "login-guide" {
-            // Old builds ignore the flag and would start another switcher.
-            guard selected.supportsLoginGuide else {
-                throw Failure("The built-in guide requires CommandTab 0.5.4 or later. Update this copy first.")
-            }
-            try run("/usr/bin/open", ["-n", "-W", selected.url.path, "--args", "--login-guide"])
+            try openLoginGuide(selected, explicit: explicit != nil, confirm: confirmGuidePath, launch: run)
             return
         }
         target = selected.url
@@ -221,7 +268,8 @@ func package() throws {
     try run("/usr/bin/codesign", ["--force", "--sign", identity, "--timestamp=none", candidate.path])
     try run("/usr/bin/codesign", ["--verify", "--strict", candidate.path])
     try install(candidate, at: target, previous: previous, updating: updating,
-                backupDirectory: URL(fileURLWithPath: ".build"), running: runningApps) {
+                backupDirectory: URL(fileURLWithPath: ".build"), running: runningApps,
+                processCheck: commandTabProcessExists) {
         try run("/usr/bin/tccutil", ["reset", "Accessibility", bundleID])
         print("Accessibility record cleared for CommandTab. Reopen it and allow access for this build.")
     }
@@ -230,7 +278,7 @@ func package() throws {
 // The test suite supplies isolated bundles, process snapshots and a reset recorder.
 func install(_ candidate: URL, at target: URL, previous: Installation?, updating: Bool,
              backupDirectory: URL, running: () throws -> [Installation]?,
-             resetAccessibility: () throws -> Void) throws {
+             processCheck: () -> Bool?, resetAccessibility: () throws -> Void) throws {
     guard let next = try Installation(candidate) else { throw Failure("Missing staged app.") }
     var resetAfterInstall = false
     if let previous {
@@ -243,14 +291,14 @@ func install(_ candidate: URL, at target: URL, previous: Installation?, updating
             let active = try running()
             try previous.requireStopped(active)
             resetAfterInstall = try signingIdentityChanged(from: target, to: candidate)
-            if resetAfterInstall { try requireAllStopped(active) }
+            if resetAfterInstall { try requireAllStopped(active, processCheck: processCheck) }
             let backup = backupDirectory.appendingPathComponent("CommandTab-\(UUID()).previous")
             try files.copyItem(at: target, to: backup)
             print("Previous version saved to \(backup.path)")
         }
         let active = try running()
         try previous.requireStopped(active)
-        if resetAfterInstall { try requireAllStopped(active) }
+        if resetAfterInstall { try requireAllStopped(active, processCheck: processCheck) }
         guard try Installation(target) == previous else { throw Failure("Destination changed. Please try again.") }
     }
     let result = renamex_np(candidate.path, target.path, UInt32(previous == nil ? RENAME_EXCL : RENAME_SWAP))
@@ -260,7 +308,7 @@ func install(_ candidate: URL, at target: URL, previous: Installation?, updating
 
     // TCC is shared by all copies with this bundle ID. Check once more after the swap.
     do {
-        try requireAllStopped(running())
+        try requireAllStopped(running(), processCheck: processCheck)
         guard try Installation(target)?.id == next.id else { throw Failure("Destination changed.") }
         try resetAccessibility()
     } catch {
@@ -268,11 +316,19 @@ func install(_ candidate: URL, at target: URL, previous: Installation?, updating
     }
 }
 
-func requireAllStopped(_ running: [Installation]?) throws {
+func requireAllStopped(_ running: [Installation]?, processCheck: () -> Bool?) throws {
     guard running?.isEmpty == true else {
         throw Failure("Quit all CommandTab copies and guides before resetting shared Accessibility access.")
     }
+    guard let found = processCheck() else {
+        throw Failure("Cannot verify processes for this user. Accessibility was not reset. Try again in Terminal.")
+    }
+    guard !found else {
+        throw Failure("A process named CommandTab is still running. Accessibility was not reset.")
+    }
 }
+
+let validationFlags = SecCSFlags(rawValue: kSecCSStrictValidate | SecCSFlags.noNetworkAccess.rawValue)
 
 func staticCode(_ app: URL) throws -> SecStaticCode {
     var code: SecStaticCode?
@@ -297,7 +353,7 @@ func isAdHoc(_ app: URL) throws -> Bool {
 func signingIdentityChanged(from installed: URL, to candidate: URL) throws -> Bool {
     let old = try staticCode(installed)
     let new = try staticCode(candidate)
-    let flags = SecCSFlags(rawValue: kSecCSStrictValidate | SecCSFlags.noNetworkAccess.rawValue)
+    let flags = validationFlags
     var requirement: SecRequirement?
     guard SecStaticCodeCheckValidity(old, flags, nil) == errSecSuccess,
           SecCodeCopyDesignatedRequirement(old, [], &requirement) == errSecSuccess, let requirement else {

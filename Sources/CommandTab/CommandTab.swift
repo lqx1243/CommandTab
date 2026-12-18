@@ -33,7 +33,9 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     static func main() throws {
         // Exit before starting AppKit, requesting access or installing a keyboard filter.
         if CommandLine.arguments.dropFirst().first == "--status" {
-            print(try MenuBarPreferences().statusJSON(running: otherInstanceRunning()))
+            let instances = NSRunningApplication.runningApplications(withBundleIdentifier: MenuBarPreferences.domain)
+            let running = otherInstanceRunning(in: instances, sessionVisible: CGSessionCopyCurrentDictionary() != nil)
+            print(try MenuBarPreferences().statusJSON(running: running))
             return
         }
         // A guide has its own short-lived process, even if the switcher is running.
@@ -47,11 +49,11 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         withExtendedLifetime(delegate) { application.run() }
     }
 
-    private static func otherInstanceRunning() -> Bool? {
-        let instances = NSRunningApplication.runningApplications(withBundleIdentifier: MenuBarPreferences.domain)
+    static func otherInstanceRunning(in instances: [NSRunningApplication], sessionVisible: @autoclosure () -> Bool) -> Bool? {
         if instances.contains(where: { $0.processIdentifier != getpid() && !$0.isTerminated }) { return true }
-        // A sandboxed caller can get an empty list even while CommandTab is running.
-        return CGSessionCopyCurrentDictionary() == nil ? nil : false
+        // A visible session only makes "not seen" meaningful to this caller.
+        // Never use this diagnostic to decide whether to reset Accessibility.
+        return sessionVisible() ? false : nil
     }
 
     private let store: WindowStore
@@ -224,12 +226,16 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     }
 
     @objc private func activated(_ notification: Notification) {
-        guard hotKeys.isActive,
-              let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+        guard hotKeys.isActive else { return }
+        handleActivation(notification, keys: hotKeys)
+    }
+
+    func handleActivation(_ notification: Notification, keys: HotKeys) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
               app.processIdentifier != getpid() else { return }
-        if hotKeys.hasGesture,
-           Self.isExternalActivation(app.processIdentifier, previous: frontPID, source: store.observedSource) {
-            hotKeys.cancel()
+        if keys.hasGesture,
+           Self.isExternalActivation(app.processIdentifier, previous: frontPID, source: store.activationSource) {
+            keys.cancel()
             endGesture(.cancel)
         }
         observe(app)
