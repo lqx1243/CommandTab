@@ -1,6 +1,11 @@
-APP := build/CommandTab.app
+# Leave APP unset for automatic discovery. Preserve literal paths from either
+# the environment or the command line, including spaces and dollar signs.
+ifneq ($(origin APP),undefined)
+override APP := $(value APP)
+export APP
+endif
 SIGN_IDENTITY ?= -
-export APP SIGN_IDENTITY
+export SIGN_IDENTITY
 ICONSET := .build/AppIcon.iconset
 export CLANG_MODULE_CACHE_PATH := $(CURDIR)/.build/ModuleCache
 
@@ -11,11 +16,17 @@ TEST_FLAGS := -Xswiftc -plugin-path -Xswiftc "$(DEVELOPER)/usr/lib/swift/host/pl
               -Xlinker -rpath -Xlinker "$(DEVELOPER)/Library/Developer/Frameworks"
 endif
 
-.PHONY: app update test
+.PHONY: app update locations login-guide test test-package
 app update: .build/AppIcon.icns
 	swift build -c release
 	plutil -lint Resources/Info.plist Resources/*.lproj/Localizable.strings
 	swift Tools/PackageApp.swift $@
+
+locations login-guide:
+	swift Tools/PackageApp.swift $@
+
+test-package: Tools/PackageApp.swift Tools/LoginGuide.swift Tools/PackageAppTests.swift
+	{ cat $^; echo 'try testPackaging(); MainActor.assumeIsolated { testGuidePlacement() }'; } | swift -D PACKAGE_APP_TESTS -
 
 .build/AppIcon.png: Resources/AppIcon.svg
 	mkdir -p .build

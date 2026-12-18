@@ -13,7 +13,7 @@ CommandTab is a lightweight macOS menu bar app. Use **⌘ Tab** to switch betwee
 
 Hold ⌘ and tap Tab to select a window. In this example, releasing ⌘ brings the **Downloads** window to the front.
 
-There’s no settings window. The menu has one item, **Quit CommandTab**. You can [control the menu bar icon and its animation from Terminal](#menu-bar-icon), [check status as JSON](#check-status) or [customize the timing and layout in the source](#timing-and-layout).
+There’s no settings window. Once switching is active, the menu contains only **Quit CommandTab**. You can [control the menu bar icon and its animation from Terminal](#menu-bar-icon), [check status as JSON](#check-status) or [customize the timing and layout in the source](#timing-and-layout).
 
 CommandTab is written in Swift with AppKit. AI tools assisted with development.
 
@@ -24,9 +24,9 @@ Download the source from **Code → Download ZIP** on the repository page and un
 > [!IMPORTANT]
 > **Review the exact source you downloaded before running any build or test command.** Build scripts can execute code on your Mac. Once you grant Accessibility access, CommandTab can filter keyboard events across apps and bring windows to the front.
 
-- Check [Makefile](Makefile), [the packaging script](Tools/PackageApp.swift) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
+- Check [Makefile](Makefile), the [packaging script](Tools/PackageApp.swift), the [optional login guide](Tools/LoginGuide.swift) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
 - Inspect the [app source](Sources/CommandTab), especially the [keyboard filter](Sources/CommandTab/HotKeys.swift) and [window handling](Sources/CommandTab/DesktopWindow.swift). Look for malicious or unexpected behavior such as recording keystrokes, saving window titles or sending data over the network.
-- If you plan to run the [tests](Tests/CommandTabTests), review those files too.
+- If you plan to run the [app tests](Tests/CommandTabTests) or [packaging tests](Tools/PackageAppTests.swift), review those files too.
 
 **Only build the copy you reviewed, and only if you trust it.** If anything looks suspicious, stop before compiling, running the app or granting access.
 
@@ -44,11 +44,21 @@ The deployment target is macOS 14. Building requires a **Swift 6** toolchain. In
    ```
 
 3. Finder selects the app. Drag it to Applications or `~/Applications` and **open it from its final location**.
-4. Enable CommandTab under **System Settings → Privacy & Security → Accessibility**. By default, the menu bar triangle changes to two overlapping windows when ready. Avoid running two switchers that both handle ⌘ Tab.
+4. Allow CommandTab under **System Settings → Privacy & Security → Accessibility**. If it’s missing, click **+** and select the installed app. Avoid running two switchers that both handle ⌘ Tab.
 
 The build targets the local architecture, bundles the icon and translations, and verifies the signature. It uses ad hoc signing by default. You can also [choose a signing identity](#keeping-accessibility-access). Building does not launch the app or reset permissions.
 
 ### Open at login
+
+Starting CommandTab manually works without any login item. To see the optional guide, run this command from the reviewed source directory after moving the app to its final location.
+
+```sh
+make login-guide
+```
+
+This opens Login Items in System Settings and shows the selected app’s version and path. The arrow points toward the settings window when there’s room. **Show in Finder** selects that copy. Close the guide to return to Terminal. It only runs on request and never checks or changes your login items.
+
+If several copies are found, use `make locations` to compare them and specify the one you want with `make login-guide APP="/Applications/CommandTab.app"`.
 
 To start CommandTab when you sign in, go to **System Settings → General → Login Items & Extensions → Open at Login**. Click **+** and select the installed `CommandTab.app`. On macOS 14 the pane is called **Login Items**. Select the entry and click **−** to remove it.
 
@@ -103,7 +113,7 @@ The command prints one line of JSON and exits without starting the switcher or r
 {"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
 ```
 
-`running` indicates whether another CommandTab instance is running. If a sandbox hides the graphical session and no instance is found, the value is `null`. Scripts should treat that as unknown. This field does not verify shortcut access.
+`running` indicates whether another CommandTab instance is running. If a sandbox hides the graphical session and no instance is found, the value is `null`. Scripts should treat that as unknown. It does not identify which copy is running or verify shortcut access. Run `make locations` to check the path and version.
 
 The other fields report preferences, including defaults. A temporary menu, a warning or Reduce Motion can change what you actually see.
 
@@ -129,15 +139,23 @@ Accessibility is the only permission CommandTab requests. You can revoke it in S
 
 ## Update or remove
 
-Download and [review the new source](#review-the-code-before-building), then quit CommandTab. In the new source folder, run the command below with your actual installation path and reopen the app after it succeeds.
+Download and [review the new source](#review-the-code-before-building). From that folder, list the copies, their versions and which one is running before you quit the one to update.
+
+```sh
+make locations
+```
+
+`make update` looks directly inside `~/Applications` and `/Applications` and includes running copies at other paths. If it finds multiple installations, it stops and lists them. An inactive `build/CommandTab.app` is a fallback only when there are no other candidates.
+
+For multiple installations, subfolders or custom locations, pass the exact path. For example, to update only your personal copy, run the following command.
 
 ```sh
 make update APP="$HOME/Applications/CommandTab.app"
 ```
 
-Use `APP="/Applications/CommandTab.app"` for a system-wide installation. Without `APP`, the target is `build/CommandTab.app` in the current project. The folder must be writable. You can also use `make app` and replace the app in Finder.
+For the shared Applications folder use `make update APP="/Applications/CommandTab.app"`. An explicit path must exist and never falls back to a different copy. The destination must be writable. After updating, open the same copy again.
 
-`make update` builds locally, signs and verifies a temporary copy, then backs up the old app under `.build/` before swapping it in place. It skips identical bundles. It never downloads code, quits the app or clears permissions.
+`make update` builds locally, signs and verifies a temporary copy, then backs up the old app under `.build/` before swapping it in place. It skips identical bundles and refuses to replace a running app or downgrade its version or same-version build number. It never downloads code, quits the app or clears permissions.
 
 ### Keeping Accessibility access
 
@@ -159,7 +177,7 @@ Quit the app, remove its [login item](#open-at-login) if you added one, turn off
 
 Some windows may be missing or resist activation. System Settings and Passwords have been reported to appear in the list without coming to the front. Steam's main window has appeared in the list, but focus order for multiple helper-owned windows still needs verification. Full-screen windows, Spaces and multiple displays can behave differently across apps.
 
-Contributors can run `make test` in a logged-in graphical session. Tests use invisible windows in the test process, simulated key events and system window metadata. They do not send keystrokes to other apps. Tests are optional for installation.
+Contributors can run `make test` in a logged-in graphical session. Tests use invisible windows in the test process, simulated key events and system window metadata. They do not send keystrokes to other apps. Run `make test-package` to check installation selection and version comparisons on temporary fixtures, plus guide placement on simulated displays. Tests are optional for installation.
 
 ## License
 
