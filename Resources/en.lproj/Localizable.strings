@@ -7,3 +7,9 @@
 "shortcutRecovery" = "macOS still handles ⌘ Tab. Check CommandTab’s access in System Settings → Privacy & Security → Accessibility, then reopen CommandTab.";
 "emptyTitle" = "No windows to switch to";
 "minimizedHint" = "Minimized windows are in the Dock";
+"loginTitle" = "Open CommandTab at login";
+"loginSteps" = "Under Open at Login, click + and choose the app below. If it’s already listed, close this guide.";
+"loginEnabled" = "macOS reports that CommandTab is enabled at login.";
+"revealApp" = "Show in Finder";
+"closeGuide" = "Close";
+"needAppBundle" = "Run --login-guide from inside CommandTab.app.";

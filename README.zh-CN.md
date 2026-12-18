@@ -13,7 +13,7 @@ CommandTab 是一款轻量的 macOS 菜单栏工具，用 **⌘ Tab** 在各个�
 
 按住 ⌘，点按 Tab 选择窗口。图中选中了「下载」，松开 ⌘ 就会切换到这个访达窗口。
 
-软件没有设置面板，正常使用时菜单里只有「退出 CommandTab」。可以用终端[控制菜单栏图标和动效](#菜单栏图标)、[查询运行状态](#查询状态)，也可以[修改源码调整切换节奏与布局](#切换节奏与布局)。
+菜单里只有「退出 CommandTab」。可以用终端[打开可选的登录引导](#登录时打开)、[控制菜单栏图标和动效](#菜单栏图标)、[查询运行状态](#查询状态)，也可以[修改源码调整切换节奏与布局](#切换节奏与布局)。
 
 CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
@@ -24,13 +24,15 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 > [!IMPORTANT]
 > **运行任何构建或测试命令前，请先自行审核这次下载的源码。** 构建脚本可以在你的 Mac 上执行命令。获得辅助功能授权后，CommandTab 可以过滤全局按键事件，并将其他应用的窗口置前。
 
-- 检查 [Makefile](Makefile)、[打包脚本](Tools/PackageApp.swift)、[可选的登录引导](Tools/LoginGuide.swift) 和 [Package.swift](Package.swift)，确认有没有意料之外的命令、下载或依赖。
-- 检查[应用源码](Sources/CommandTab)，尤其是[按键过滤](Sources/CommandTab/HotKeys.swift)和[窗口处理](Sources/CommandTab/DesktopWindow.swift)。留意记录按键、保存窗口标题、向外发送数据等恶意或异常行为。
+- 检查 [Makefile](Makefile)、[打包脚本](Tools/PackageApp.swift) 和 [Package.swift](Package.swift)，确认有没有意料之外的命令、下载或依赖。
+- 检查[应用源码](Sources/CommandTab)，尤其是[按键过滤](Sources/CommandTab/HotKeys.swift)、[窗口处理](Sources/CommandTab/DesktopWindow.swift)和[可选的登录引导](Sources/CommandTab/LoginGuide.swift)。留意记录按键、保存窗口标题、向外发送数据等恶意或异常行为。
 - 如果打算运行测试，也请先审核[应用测试](Tests/CommandTabTests)和[打包工具测试](Tools/PackageAppTests.swift)。
 
 **自行检查并确认可信后，再在本机编译你审核过的那份源码。** 如有疑虑，请先停止，不要编译、运行或授予权限。
 
 ## 从源码安装
+
+首次安装请按下面的步骤运行 `make app`。已安装的用户可以直接[在原位置更新](#更新与移除)。
 
 发布包只提供源码。构建使用 Mac 自带的系统框架和 Swift 工具链，无第三方依赖，无需付费 Apple 开发者会员。
 
@@ -50,19 +52,28 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
 ### 登录时打开
 
-习惯手动启动的话，可以跳过这一节。想看引导时，先把应用放到最终位置，再在审核过的源码目录运行以下命令。
+习惯手动启动的话，可以跳过这一节。登录引导需要 **0.5.4 或更新版本**。如果安装的是 0.5.3，请[先更新](#更新与移除)。
+
+安装后，使用引导无需源码或开发工具。如果应用位于系统「应用程序」文件夹，在终端的任意目录运行以下命令。
 
 ```sh
-make login-guide
+/Applications/CommandTab.app/Contents/MacOS/CommandTab --login-guide
 ```
 
-命令会打开系统设置的「登录项」页面，并用临时浮窗显示所选应用的版本和路径。空间足够时，箭头会指向设置窗口。点「在访达中显示」可以选中这份应用。点「关闭」即可回到终端。引导只在运行命令时出现，不检查或更改你的登录项。
+如果应用位于个人「应用程序」文件夹或其他位置，用引号括住完整的可执行文件路径。按实际位置选择一行运行。
 
-如果找到多份应用，可以先用 `make locations` 核对，再用 `make login-guide APP="/Applications/CommandTab.app"` 指定要添加的那一份。
+```sh
+"$HOME/Applications/CommandTab.app/Contents/MacOS/CommandTab" --login-guide
+"$HOME/Mac Tools/CommandTab.app/Contents/MacOS/CommandTab" --login-guide
+```
 
-要在登录 Mac 后自动启动 CommandTab，进入「系统设置 → 通用 → 登录项与扩展 → 登录时打开」，点 **＋**，选中实际使用的 `CommandTab.app`。macOS 14 中这一页叫「登录项」。要取消自动启动，选中它再点 **−**。
+命令会启动一个临时的独立进程，打开「系统设置 → 通用 → 登录项与扩展」（macOS 14 中叫「登录项」）。如果系统已确认 CommandTab 启用了登录时打开，引导就不会弹出提示卡。否则，提示卡会显示这份应用的版本和路径。点「在访达中显示」即可选中它。
 
-CommandTab 不会自行添加登录项。[macOS 的这个选项](https://support.apple.com/zh-cn/guide/mac-help/mh15189/mac)会在你登录后打开主程序，无需额外的后台服务。移动应用后，请检查登录项是否仍指向正确的副本。
+在[「登录时打开」](https://support.apple.com/zh-cn/guide/mac-help/mh15189/mac)下点 **＋**，选中实际安装的 `CommandTab.app`。要取消自动启动，选中它再点 **−**。引导不会修改登录项。
+
+提示卡显示期间，引导约每秒读取一次 CommandTab 自身的登录项状态（`SMAppService.mainApp.status`）。系统确认启用后，提示卡会自动关闭。手动添加后，系统可能不会同步这一状态。**如果列表里已有 CommandTab，点「关闭」即可，无需重复添加。**
+
+也可以在新版源码目录运行 `make login-guide`。如果有多份应用，用 `make login-guide APP="/Applications/CommandTab.app"` 指定路径。这个快捷命令会拒绝启动低于 0.5.4 的版本。
 
 ## 使用
 
@@ -101,10 +112,10 @@ CommandTab 不会自行添加登录项。[macOS 的这个选项](https://support
 
 ### 查询状态
 
-脚本或 agent 可以直接运行应用包里的可执行文件。编译 **0.5.3 或更新版本**后，在项目目录运行以下命令。如果已经移动应用，请把 `./build/CommandTab.app` 换成实际安装路径。
+从 **0.5.3** 起，脚本或 agent 可以在任意目录查询已安装的应用。请按实际安装位置调整路径。
 
 ```sh
-./build/CommandTab.app/Contents/MacOS/CommandTab --status
+/Applications/CommandTab.app/Contents/MacOS/CommandTab --status
 ```
 
 命令输出一行 JSON 后立即退出，不启动切换器，也不请求辅助功能授权。
@@ -113,7 +124,7 @@ CommandTab 不会自行添加登录项。[macOS 的这个选项](https://support
 {"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
 ```
 
-`running` 表示是否已有 CommandTab 实例在运行。若沙盒无法访问图形会话且未找到实例，返回 `null`，脚本应将其视为未知。这个字段不能判断快捷键是否可用，也不区分同一标识下的不同副本。用 `make locations` 核对运行路径和版本。
+`running` 只表示是否存在其他使用相同应用标识的进程。**登录引导也算在内**，所以 `true` 无法确认窗口切换是否生效。若沙盒无法访问图形会话且未找到实例，返回 `null`，表示未知。在源码目录运行 `make locations` 可核对路径和版本。
 
 另两项返回图标和动效的偏好值，未设置时返回默认值。临时退出菜单、警告图标或「减弱动态效果」都可能影响实际显示。
 
@@ -127,7 +138,7 @@ CommandTab 不会自行添加登录项。[macOS 的这个选项](https://support
 | 卡片大小、每行最多显示几项 | [PanelLayout.swift](Sources/CommandTab/PanelLayout.swift) 的 `cardSize` 和 `maxColumns` |
 | 淡入和淡出时长 | [SwitcherPanel.swift](Sources/CommandTab/SwitcherPanel.swift) 的 `Fade.Direction.duration` |
 
-部分[测试](Tests/CommandTabTests)会核对默认参数。以上面的显示延迟为例，改动后也要更新 [WindowStoreTests.swift](Tests/CommandTabTests/WindowStoreTests.swift) 里的预期延迟。检查改动后运行 `make test`，再[重新编译并安装](#从源码安装)。
+部分[测试](Tests/CommandTabTests)会核对默认参数。以上面的显示延迟为例，改动后也要更新 [WindowStoreTests.swift](Tests/CommandTabTests/WindowStoreTests.swift) 里的预期延迟。检查改动后运行 `make test`，再[更新已安装的应用](#更新与移除)。
 
 ## 权限和隐私
 
@@ -139,27 +150,37 @@ CommandTab 只主动请求辅助功能授权。你可以随时在系统设置中
 
 ## 更新与移除
 
-下载并[审核新版源码](#编译前请先审核源码)。先在新版源码目录查看各副本的路径、版本和运行状态，再退出要更新的那一份。
+从 **Code → Download ZIP** 下载新版，解压并[审核新版源码](#编译前请先审核源码)。在终端输入 `cd `（留一个空格），把包含 `Makefile` 的**新解压的源码文件夹**拖进终端并回车。趁 CommandTab 还在运行，先执行以下命令。
 
 ```sh
 make locations
 ```
 
-`make update` 会检查 `~/Applications` 和 `/Applications` 第一层的应用，也会识别从其他位置启动的副本。有多个候选时会列出路径并停止。项目里的 `build/CommandTab.app` 若未运行，只有在没有其他候选时才作为更新目标。
+记下要更新的应用的完整路径。列表会显示 `~/Applications` 和 `/Applications` 第一层的应用，以及其他位置正在运行的副本，包括版本和运行状态。如果应用放在其他文件夹且已退出，请在访达中确认路径。
 
-有多个版本、安装在子目录或使用自定义位置时，请指定完整路径。例如，要单独更新个人「应用程序」里的副本，可以运行以下命令。
+**退出要更新的那份 CommandTab，并关闭它的登录引导。** 在新版源码目录选择下面一个示例，把两处路径都换成现有应用的完整路径。`make update` 会重新编译并在原位置替换应用，成功后 `open` 会从同一路径重新打开它，无需手动搬动应用。
+
+如果应用在系统「应用程序」文件夹，运行以下命令。
 
 ```sh
-make update APP="$HOME/Applications/CommandTab.app"
+make update APP="/Applications/CommandTab.app" && open "/Applications/CommandTab.app"
 ```
 
-系统「应用程序」目录可用 `make update APP="/Applications/CommandTab.app"`。指定的应用必须存在，路径错误时不会改用其他副本。目标目录需要可写。成功后，从同一位置重新打开应用。
+如果应用在个人主目录下的普通文件夹，例如 `Mac Tools`，路径含空格时请保留引号。
 
-`make update` 会在本机编译，先在临时目录签名并校验，再把旧版备份到 `.build/`，最后在原路径整体替换。内容完全一致时跳过替换。程序仍在运行、目标版本更高或同版本构建号更高时，拒绝覆盖。命令不会下载代码、退出应用或清除权限。
+```sh
+make update APP="$HOME/Mac Tools/CommandTab.app" && open "$HOME/Mac Tools/CommandTab.app"
+```
+
+指定的应用必须存在，所在文件夹需要可写。路径错误时更新会停止。省略 `APP` 时，`make update` 若发现多个候选就会停止。只有找不到其他候选时，才会选用当前源码目录中未运行的 `build/CommandTab.app`。
+
+`make update` 会签名并校验新应用，内容完全一致时跳过替换。程序仍在运行、目标版本更高或同版本构建号更高时，拒绝覆盖。命令不会下载代码、退出应用或清除权限。
+
+替换前，旧版会备份到**新版源码目录下的 `.build/`**。如需保留备份，请先把它移到别处，再删除源码文件夹。
 
 ### 更新后保留辅助功能授权
 
-**先试 ⌘ Tab，切换正常就无需改权限。** 若菜单栏提示缺少授权，到「隐私与安全性 → 辅助功能」核对当前安装的副本，必要时重新允许。
+即使版本号相同，换一个源码目录编译也可能使临时签名变化。**先试 ⌘ Tab，切换正常就无需改权限。** 若菜单栏提示缺少授权，到「隐私与安全性 → 辅助功能」核对当前安装的副本，必要时重新允许。
 
 [临时签名与具体构建绑定](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)，换版后 macOS 可能把它当作新应用。如果已有 Apple Development 签名身份，运行 `security find-identity -v -p codesigning` 查看可用身份。首次构建和后续更新都可以通过 `SIGN_IDENTITY` 指定同一证书。下例中的占位符请换成实际的证书指纹。
 
@@ -177,7 +198,7 @@ make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFIC
 
 特殊窗口可能缺失或无法置前。已有「系统设置」和「密码」可见却无法切入的反馈。Steam 主窗口已能列出，助手进程持有多个窗口时的焦点顺序仍需核实。全屏、跨桌面和外接显示器的表现也可能因应用而异。
 
-开发者可在已登录图形桌面的 Mac 上运行 `make test`。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。`make test-package` 会用临时副本检查路径选择与版本比较，也会验证提示卡的摆放位置。安装无需运行测试。
+开发者可在已登录图形桌面的 Mac 上运行 `make test`，检查窗口切换、登录引导的布局和状态处理。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。`make test-package` 会用临时副本检查安装路径选择和版本比较。安装无需运行测试。
 
 ## 许可证
 

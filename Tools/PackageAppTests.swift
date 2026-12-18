@@ -58,6 +58,9 @@ func testPackaging() throws {
     let newer = try Installation(fixture("System/New.app", "0.5.10", "1"))!
     let both = try discover()
     precondition(Set(both) == [newer.id, renamed.id])
+    let legacy = try Installation(fixture("Legacy.app", "0.5.3", "8"))!
+    let current = try Installation(fixture("Current.app", "0.5.4", "9"))!
+    precondition(!legacy.supportsLoginGuide && current.supportsLoginGuide)
     let lowerBuild = try Installation(fixture("Earlier.app", "0.5.9", "9"))!
     let invalid = try Installation(fixture("Invalid.app", "0.5.9", "1..0"))!
     let invalidVersion = try Installation(fixture("InvalidVersion.app", "0.5.beta"))!
@@ -68,25 +71,4 @@ func testPackaging() throws {
     precondition(rejects(try invalid.checkUpgrade(to: newer)))
     precondition(rejects(try renamed.checkUpgrade(to: invalidVersion)))
     print("Package destination, running-copy and version checks passed.")
-}
-
-// A secondary display may have a negative origin. No UI or settings are opened.
-@MainActor func testGuidePlacement() {
-    let screen = NSRect(x: -1440, y: 50, width: 1440, height: 900)
-    for (window, symbol) in [
-        (NSRect(x: -1140, y: 325, width: 840, height: 600), "arrow.up.circle.fill"),
-        (NSRect(x: -1400, y: 80, width: 850, height: 840), "arrow.left.circle.fill"),
-        (NSRect(x: -900, y: 80, width: 850, height: 840), "arrow.right.circle.fill"),
-        (NSRect(x: -1290, y: 60, width: 1100, height: 550), "arrow.down.circle.fill")
-    ] {
-        let (origin, image) = LoginGuide.placement(beside: window, visible: screen)
-        let card = NSRect(origin: origin, size: LoginGuide.size)
-        precondition(screen.contains(card) && !card.intersects(window) && image == symbol)
-    }
-    for frame in [nil, screen, NSRect(x: 200, y: 20, width: 450, height: 500)] {
-        let (origin, symbol) = LoginGuide.placement(beside: frame, visible: screen)
-        precondition(screen.contains(NSRect(origin: origin, size: LoginGuide.size)))
-        precondition(symbol == "gearshape.fill")
-    }
-    print("Login guide placement checks passed.")
 }

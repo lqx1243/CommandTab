@@ -1,7 +1,7 @@
 import AppKit
 import ServiceManagement
 
-// Temporary companion to System Settings. Runs only via make login-guide.
+// This panel lives only in the process started with --login-guide.
 @MainActor
 final class LoginGuide: NSPanel {
     static let settingsID = "com.apple.systempreferences"
@@ -10,17 +10,47 @@ final class LoginGuide: NSPanel {
     private let appURL: URL
     private var pending: DispatchWorkItem?
 
-    init(appURL: URL, version: String, chinese: Bool) {
+    private var statusTimer: Timer?
+    private let isEnabled: () -> Bool
+    private var onFinish: ((Bool) -> Void)?
+
+    static func run() {
+        let bundle = Bundle.main
+        let strings = AppStrings.current
+        guard bundle.bundleURL.pathExtension.lowercased() == "app" else {
+            FileHandle.standardError.write(Data((strings[.needAppBundle] + "\n").utf8))
+            exit(2)
+        }
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        SMAppService.openSystemSettingsLoginItems()
+        let enabled = { SMAppService.mainApp.status == .enabled }
+        if enabled() {
+            print(strings[.loginEnabled])
+            return
+        }
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let panel = LoginGuide(appURL: bundle.bundleURL, version: version, strings: strings,
+                               isEnabled: enabled) { confirmed in
+            if confirmed { print(strings[.loginEnabled]) }
+            // Only this command's event loop is running. The switcher is a separate process.
+            app.terminate(nil)
+        }
+        panel.schedulePlacement()
+        withExtendedLifetime(panel) { app.run() }
+    }
+
+    init(appURL: URL, version: String, strings: AppStrings, isEnabled: @escaping () -> Bool,
+         onFinish: @escaping (Bool) -> Void) {
         self.appURL = appURL
-        let closeTitle = chinese ? "关闭" : "Close"
-        let instructions = chinese
-            ? "在「登录时打开」下点「＋」，选择下方应用。\n如果习惯手动启动，直接关闭此提示即可。"
-            : "Under Open at Login, click + and choose the app below. If you prefer to start it manually, just close this guide."
+        self.isEnabled = isEnabled
+        self.onFinish = onFinish
+        let closeTitle = strings[.closeGuide]
         super.init(contentRect: NSRect(origin: .zero, size: Self.size),
                    styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: true)
         isReleasedWhenClosed = false
-        title = chinese ? "登录时打开 CommandTab" : "Open CommandTab at login"
+        title = strings[.loginTitle]
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         isMovableByWindowBackground = true
@@ -52,7 +82,7 @@ final class LoginGuide: NSPanel {
         close.frame = NSRect(x: 305, y: 156, width: 25, height: 25)
         body.addSubview(close)
 
-        let steps = label(instructions, NSRect(x: 16, y: 97, width: 312, height: 52),
+        let steps = label(strings[.loginSteps], NSRect(x: 16, y: 97, width: 312, height: 52),
                           .systemFont(ofSize: 13))
         steps.maximumNumberOfLines = 0
         steps.lineBreakMode = .byWordWrapping
@@ -68,7 +98,7 @@ final class LoginGuide: NSPanel {
         path.lineBreakMode = .byTruncatingMiddle
         path.toolTip = appURL.path
 
-        let reveal = NSButton(title: chinese ? "在访达中显示" : "Show in Finder",
+        let reveal = NSButton(title: strings[.revealApp],
                               target: self, action: #selector(revealApp))
         let closeButton = NSButton(title: closeTitle, target: self, action: #selector(dismissGuide))
         for button in [reveal, closeButton] {
@@ -80,19 +110,28 @@ final class LoginGuide: NSPanel {
         closeButton.setFrameOrigin(NSPoint(x: Self.size.width - closeButton.frame.width - 12, y: 10))
     }
 
-    @objc func dismissGuide() {
+    @objc func dismissGuide() { finish(confirmed: false) }
+
+    private func finish(confirmed: Bool) {
+        guard let onFinish else { return }
+        self.onFinish = nil
         pending?.cancel()
+        pending = nil
+        statusTimer?.invalidate()
+        statusTimer = nil
         orderOut(nil)
-        NSApp.stop(nil)
+        onFinish(confirmed)
+    }
+
+    // Only a positive response from our own service can confirm registration.
+    // A manually added item may appear in Settings before this API reflects it.
+    @objc func checkLoginStatus() {
+        guard onFinish != nil else { return }
+        if isEnabled() { finish(confirmed: true) }
     }
 
     @objc private func revealApp() {
         NSWorkspace.shared.activateFileViewerSelecting([appURL])
-    }
-
-    func openSettings() {
-        SMAppService.openSystemSettingsLoginItems()
-        schedulePlacement()
     }
 
     // A cold launch can activate Settings before its window exists. Limit retries
@@ -110,18 +149,11 @@ final class LoginGuide: NSPanel {
         guard let primary = screens.first else { dismissGuide(); return }
         var window: NSRect?
         if let settings = NSRunningApplication.runningApplications(withBundleIdentifier: Self.settingsID).first,
-           let entries = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                    kCGNullWindowID) as? [[String: Any]] {
-            for entry in entries {
-                guard entry[kCGWindowOwnerPID as String] as? pid_t == settings.processIdentifier,
-                      entry[kCGWindowLayer as String] as? Int == 0,
-                      let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
-                      let frame = CGRect(dictionaryRepresentation: bounds),
-                      frame.width > 300, frame.height > 200 else { continue }
-                window = NSRect(x: frame.minX, y: primary.frame.maxY - frame.maxY,
-                                width: frame.width, height: frame.height)
-                break
-            }
+           let frame = WindowStack.current()?.entries.first(where: {
+               $0.pid == settings.processIdentifier && $0.frame.width > 300 && $0.frame.height > 200
+           })?.frame {
+            window = NSRect(x: frame.minX, y: primary.frame.maxY - frame.maxY,
+                            width: frame.width, height: frame.height)
         }
         if window == nil, attempt < 2 {
             schedulePlacement(attempt: attempt + 1)
@@ -132,7 +164,12 @@ final class LoginGuide: NSPanel {
         let (origin, symbol) = Self.placement(beside: window, visible: screen.visibleFrame)
         direction.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         setFrameOrigin(origin)
+        checkLoginStatus()
+        guard onFinish != nil else { return }
         orderFrontRegardless()
+        statusTimer = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(checkLoginStatus),
+                                           userInfo: nil, repeats: true)
+        statusTimer?.tolerance = 0.2
     }
 
     // Point toward the window, without guessing where the + button is.
@@ -161,21 +198,3 @@ final class LoginGuide: NSPanel {
         return (fit(safe.minX, safe.minY), "gearshape.fill")
     }
 }
-
-#if !PACKAGE_APP_TESTS
-MainActor.assumeIsolated {
-    let args = CommandLine.arguments
-    guard args.count == 3 else {
-        FileHandle.standardError.write(Data("Run make login-guide from the source directory.\n".utf8))
-        exit(1)
-    }
-    let app = NSApplication.shared
-    app.setActivationPolicy(.accessory)
-    let language = Locale.preferredLanguages.lazy.compactMap {
-        Locale(identifier: $0).language.languageCode?.identifier
-    }.first { $0 == "zh" || $0 == "en" }
-    let guide = LoginGuide(appURL: URL(fileURLWithPath: args[1]), version: args[2], chinese: language == "zh")
-    guide.openSettings()
-    withExtendedLifetime(guide) { app.run() }
-}
-#endif

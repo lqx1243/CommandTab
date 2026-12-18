@@ -25,8 +25,8 @@ app update: .build/AppIcon.icns
 locations login-guide:
 	swift Tools/PackageApp.swift $@
 
-test-package: Tools/PackageApp.swift Tools/LoginGuide.swift Tools/PackageAppTests.swift
-	{ cat $^; echo 'try testPackaging(); MainActor.assumeIsolated { testGuidePlacement() }'; } | swift -D PACKAGE_APP_TESTS -
+test-package: Tools/PackageApp.swift Tools/PackageAppTests.swift
+	{ cat $^; echo 'try testPackaging()'; } | swift -D PACKAGE_APP_TESTS -
 
 .build/AppIcon.png: Resources/AppIcon.svg
 	mkdir -p .build

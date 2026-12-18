@@ -66,6 +66,8 @@ struct Installation: Equatable {
 
     var description: String { "\(url.path) — \(version) (build \(build))" }
 
+    var supportsLoginGuide: Bool { (UInt(build) ?? 0) >= 9 }
+
     func checkUpgrade(to candidate: Installation) throws {
         func parts(_ value: String) throws -> [UInt] {
             let fields = value.split(separator: ".", omittingEmptySubsequences: false)
@@ -176,7 +178,11 @@ func package() throws {
         if let buildOnly, action == "locations" { print("[build only] \(buildOnly.description)") }
         guard let selected = try select(choices, running: running, listOnly: action == "locations") else { return }
         if action == "login-guide" {
-            try run("/usr/bin/swift", ["Tools/LoginGuide.swift", selected.url.path, selected.version])
+            // Old builds ignore the flag and would start another switcher.
+            guard selected.supportsLoginGuide else {
+                throw Failure("The built-in guide requires CommandTab 0.5.4 or later. Update this copy first.")
+            }
+            try run("/usr/bin/open", ["-n", "-W", selected.url.path, "--args", "--login-guide"])
             return
         }
         target = selected.url

@@ -36,6 +36,11 @@ final class CommandTab: NSObject, NSApplicationDelegate {
             print(try MenuBarPreferences().statusJSON(running: otherInstanceRunning()))
             return
         }
+        // A guide has its own short-lived process, even if the switcher is running.
+        if CommandLine.arguments.dropFirst().contains("--login-guide") {
+            LoginGuide.run()
+            return
+        }
         let application = NSApplication.shared
         let delegate = CommandTab()
         application.delegate = delegate

@@ -13,7 +13,7 @@ CommandTab is a lightweight macOS menu bar app. Use **⌘ Tab** to switch betwee
 
 Hold ⌘ and tap Tab to select a window. In this example, releasing ⌘ brings the **Downloads** window to the front.
 
-There’s no settings window. Once switching is active, the menu contains only **Quit CommandTab**. You can [control the menu bar icon and its animation from Terminal](#menu-bar-icon), [check status as JSON](#check-status) or [customize the timing and layout in the source](#timing-and-layout).
+The menu contains only **Quit CommandTab**. From Terminal, you can [open the optional login guide](#open-at-login), [control the menu bar icon and its animation](#menu-bar-icon) or [check status as JSON](#check-status). You can also [customize timing and layout in the source](#timing-and-layout).
 
 CommandTab is written in Swift with AppKit. AI tools assisted with development.
 
@@ -24,13 +24,15 @@ Download the source from **Code → Download ZIP** on the repository page and un
 > [!IMPORTANT]
 > **Review the exact source you downloaded before running any build or test command.** Build scripts can execute code on your Mac. Once you grant Accessibility access, CommandTab can filter keyboard events across apps and bring windows to the front.
 
-- Check [Makefile](Makefile), the [packaging script](Tools/PackageApp.swift), the [optional login guide](Tools/LoginGuide.swift) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
-- Inspect the [app source](Sources/CommandTab), especially the [keyboard filter](Sources/CommandTab/HotKeys.swift) and [window handling](Sources/CommandTab/DesktopWindow.swift). Look for malicious or unexpected behavior such as recording keystrokes, saving window titles or sending data over the network.
+- Check [Makefile](Makefile), the [packaging script](Tools/PackageApp.swift) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
+- Inspect the [app source](Sources/CommandTab), especially the [keyboard filter](Sources/CommandTab/HotKeys.swift), [window handling](Sources/CommandTab/DesktopWindow.swift) and [optional login guide](Sources/CommandTab/LoginGuide.swift). Look for malicious or unexpected behavior such as recording keystrokes, saving window titles or sending data over the network.
 - If you plan to run the [app tests](Tests/CommandTabTests) or [packaging tests](Tools/PackageAppTests.swift), review those files too.
 
 **Only build the copy you reviewed, and only if you trust it.** If anything looks suspicious, stop before compiling, running the app or granting access.
 
 ## Build and install
+
+For a first install, use `make app` as shown below. If you already have a copy, [update it in place](#update-or-remove).
 
 Build the app locally from source. It uses system frameworks and has no third-party dependencies. You do not need a paid Apple Developer membership.
 
@@ -50,19 +52,28 @@ The build targets the local architecture, bundles the icon and translations, and
 
 ### Open at login
 
-Starting CommandTab manually works without any login item. To see the optional guide, run this command from the reviewed source directory after moving the app to its final location.
+Skip this section if you prefer to start CommandTab manually. The guide requires **0.5.4 or later**. If you have 0.5.3, [update first](#update-or-remove).
+
+Once installed, the guide needs no source folder or developer tools. For an app in Applications, run this command from any directory in Terminal.
 
 ```sh
-make login-guide
+/Applications/CommandTab.app/Contents/MacOS/CommandTab --login-guide
 ```
 
-This opens Login Items in System Settings and shows the selected app’s version and path. The arrow points toward the settings window when there’s room. **Show in Finder** selects that copy. Close the guide to return to Terminal. It only runs on request and never checks or changes your login items.
+For another location, quote the full executable path. Use the line that matches your installation.
 
-If several copies are found, use `make locations` to compare them and specify the one you want with `make login-guide APP="/Applications/CommandTab.app"`.
+```sh
+"$HOME/Applications/CommandTab.app/Contents/MacOS/CommandTab" --login-guide
+"$HOME/Mac Tools/CommandTab.app/Contents/MacOS/CommandTab" --login-guide
+```
 
-To start CommandTab when you sign in, go to **System Settings → General → Login Items & Extensions → Open at Login**. Click **+** and select the installed `CommandTab.app`. On macOS 14 the pane is called **Login Items**. Select the entry and click **−** to remove it.
+The command starts a separate, temporary process and opens **System Settings → General → Login Items & Extensions** (**Login Items** on macOS 14). If macOS already reports CommandTab as enabled, no card appears. Otherwise, the card shows the version and path. **Show in Finder** selects that copy.
 
-CommandTab never adds itself. This [macOS setting](https://support.apple.com/guide/mac-help/mh15189/mac) opens the main app after sign-in. It needs no separate background helper. If you move the app, check that the entry still points to the right copy.
+Under [Open at Login](https://support.apple.com/guide/mac-help/mh15189/mac), click **+** and select your installed `CommandTab.app`. To remove it, select the entry and click **−**. The guide never adds or removes login items.
+
+While the card is visible, the guide reads only CommandTab’s own login status (`SMAppService.mainApp.status`) about once a second. It closes when macOS confirms the app is enabled. Manual additions may not appear in that status. **If CommandTab is already listed, click Close. Don’t add it again.**
+
+From the new source folder, `make login-guide` is a shortcut. If you have multiple copies, use `make login-guide APP="/Applications/CommandTab.app"`. This shortcut refuses versions older than 0.5.4.
 
 ## Controls
 
@@ -101,10 +112,10 @@ When the window list appears, the two windows in the icon slide past each other 
 
 ### Check status
 
-For scripts and agents, run the executable inside the app bundle directly. From the project folder after building **0.5.3 or later**, run the following command. If you moved the app, replace `./build/CommandTab.app` with its installed path.
+From **0.5.3** onward, scripts and agents can query the installed app from any directory. Adjust the path if needed.
 
 ```sh
-./build/CommandTab.app/Contents/MacOS/CommandTab --status
+/Applications/CommandTab.app/Contents/MacOS/CommandTab --status
 ```
 
 The command prints one line of JSON and exits without starting the switcher or requesting Accessibility access.
@@ -113,7 +124,7 @@ The command prints one line of JSON and exits without starting the switcher or r
 {"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
 ```
 
-`running` indicates whether another CommandTab instance is running. If a sandbox hides the graphical session and no instance is found, the value is `null`. Scripts should treat that as unknown. It does not identify which copy is running or verify shortcut access. Run `make locations` to check the path and version.
+`running` checks for another process with the same bundle identifier. **The login guide also counts**, so `true` alone doesn’t confirm that window switching is active. If a sandbox hides the graphical session and no instance is found, the value is `null` (unknown). Use `make locations` in the source folder to check paths and versions.
 
 The other fields report preferences, including defaults. A temporary menu, a warning or Reduce Motion can change what you actually see.
 
@@ -127,7 +138,7 @@ If the panel briefly appears during quick taps, try changing `.milliseconds(110)
 | Card size and how many fit in a row | `cardSize` and `maxColumns` in [PanelLayout.swift](Sources/CommandTab/PanelLayout.swift) |
 | Fade timing | `Fade.Direction.duration` in [SwitcherPanel.swift](Sources/CommandTab/SwitcherPanel.swift) |
 
-Some [tests](Tests/CommandTabTests) check the original defaults. For the delay example, update the expected delay in [WindowStoreTests.swift](Tests/CommandTabTests/WindowStoreTests.swift) too. Review your changes, run `make test`, then [rebuild and install](#build-and-install) your copy.
+Some [tests](Tests/CommandTabTests) check the original defaults. For the delay example, update the expected delay in [WindowStoreTests.swift](Tests/CommandTabTests/WindowStoreTests.swift) too. Review your changes, run `make test`, then [update your installed copy](#update-or-remove).
 
 ## Access and privacy
 
@@ -139,27 +150,37 @@ Accessibility is the only permission CommandTab requests. You can revoke it in S
 
 ## Update or remove
 
-Download and [review the new source](#review-the-code-before-building). From that folder, list the copies, their versions and which one is running before you quit the one to update.
+Download a fresh ZIP from **Code → Download ZIP**, extract it and [review the new source](#review-the-code-before-building). In Terminal, type `cd ` with a trailing space, drag in the **newly extracted folder** containing `Makefile` and press Return. Run this command before quitting CommandTab.
 
 ```sh
 make locations
 ```
 
-`make update` looks directly inside `~/Applications` and `/Applications` and includes running copies at other paths. If it finds multiple installations, it stops and lists them. An inactive `build/CommandTab.app` is a fallback only when there are no other candidates.
+Note the full path of the copy to update. The list includes versions and running status for apps directly inside `~/Applications` and `/Applications`, plus running copies elsewhere. For a stopped app in another folder, find its path in Finder.
 
-For multiple installations, subfolders or custom locations, pass the exact path. For example, to update only your personal copy, run the following command.
+**Quit the copy you’re updating and close its login guide.** Run one of the examples below from the new source folder. Replace the path in both commands with your existing app’s full path. The update builds and replaces the app in place, then `open` launches that same copy. You don’t need to move the new app by hand.
+
+For the shared Applications folder, run the following commands.
 
 ```sh
-make update APP="$HOME/Applications/CommandTab.app"
+make update APP="/Applications/CommandTab.app" && open "/Applications/CommandTab.app"
 ```
 
-For the shared Applications folder use `make update APP="/Applications/CommandTab.app"`. An explicit path must exist and never falls back to a different copy. The destination must be writable. After updating, open the same copy again.
+For a folder such as `Mac Tools` in your home directory, keep the quotes around paths with spaces.
 
-`make update` builds locally, signs and verifies a temporary copy, then backs up the old app under `.build/` before swapping it in place. It skips identical bundles and refuses to replace a running app or downgrade its version or same-version build number. It never downloads code, quits the app or clears permissions.
+```sh
+make update APP="$HOME/Mac Tools/CommandTab.app" && open "$HOME/Mac Tools/CommandTab.app"
+```
+
+An explicit path must point to an existing app in a writable folder. A wrong path stops the update. Without `APP`, `make update` stops if it finds multiple candidates. It falls back to an inactive `build/CommandTab.app` in the current source folder only if no other candidates are found.
+
+`make update` signs and verifies the new app, skips identical bundles and refuses to replace a running copy or downgrade the version or same-version build number. It never downloads code, quits the app or clears permissions.
+
+Before replacing the app, the updater saves the old copy in **`.build/` inside the new source folder**. To keep the backup, move it elsewhere before deleting that folder.
 
 ### Keeping Accessibility access
 
-**Try ⌘ Tab before changing any permissions.** If it works, you're done. If the menu shows a permission warning, check the installed copy in **Privacy & Security → Accessibility** and allow it again if needed.
+Rebuilding the same version in a different source folder can change the signed binary. **Try ⌘ Tab before changing any permissions.** If it works, you're done. If the menu shows a permission warning, check the installed copy in **Privacy & Security → Accessibility** and allow it again if needed.
 
 macOS may [treat a different ad hoc build as a new app](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). If you already have an Apple Development identity, run `security find-identity -v -p codesigning` and pass the same identity's fingerprint as `SIGN_IDENTITY` to both `make app` and `make update`. Replace the example value below with the actual fingerprint.
 
@@ -177,7 +198,7 @@ Quit the app, remove its [login item](#open-at-login) if you added one, turn off
 
 Some windows may be missing or resist activation. System Settings and Passwords have been reported to appear in the list without coming to the front. Steam's main window has appeared in the list, but focus order for multiple helper-owned windows still needs verification. Full-screen windows, Spaces and multiple displays can behave differently across apps.
 
-Contributors can run `make test` in a logged-in graphical session. Tests use invisible windows in the test process, simulated key events and system window metadata. They do not send keystrokes to other apps. Run `make test-package` to check installation selection and version comparisons on temporary fixtures, plus guide placement on simulated displays. Tests are optional for installation.
+Contributors can run `make test` in a logged-in graphical session. It covers switching, login guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. Run `make test-package` to check installation selection and version comparisons on temporary fixtures. Tests are optional for installation.
 
 ## License
 
