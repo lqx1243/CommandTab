@@ -13,7 +13,7 @@ CommandTab 是一款轻量的 macOS 菜单栏工具，用 **⌘ Tab** 在各个�
 
 按住 ⌘，点按 Tab 选择窗口。图中选中了「下载」，松开 ⌘ 就会切换到这个访达窗口。
 
-菜单里只有「退出 CommandTab」。可以用终端[打开可选的登录引导](#登录时打开)、[控制菜单栏图标和动效](#菜单栏图标)、[查询运行状态](#查询状态)，也可以[修改源码调整切换节奏与布局](#切换节奏与布局)。
+菜单里只有「退出 CommandTab」。可以用终端[打开可选的登录引导](#登录时打开)、[控制菜单栏图标和动效](#菜单栏图标)、[查询版本](#查询版本)或[查询运行状态](#查询状态)，也可以[修改源码调整切换节奏与布局](#切换节奏与布局)。
 
 CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
@@ -119,6 +119,23 @@ CommandTab 约每两秒用 `AXIsProcessTrusted()` 检查一次当前进程的授
 图标隐藏时，在访达里再次打开正在运行的 CommandTab，图标会重新出现，直到下一次按 ⌘ Tab。点图标即可选择「退出 CommandTab」。也可以在[活动监视器](https://support.apple.com/zh-hans/guide/activity-monitor/actmntr1002/10.14/mac/26)里选中 CommandTab，点「停止」再选「退出」。在终端运行 `pkill -TERM -x -u "$(id -u)" CommandTab` 会结束你当前账户下所有名称恰好为 `CommandTab` 的进程。
 
 窗口列表出现时，图标里的两扇窗口会左右交换位置，停住后不再循环。松开 ⌘ 或点击窗口时复位。快按、空桌面、隐藏图标或开启「减弱动态效果」时，图标不会动。动效开关只影响菜单栏图标，切换面板的淡入淡出保持原样。
+
+### 查询版本
+
+用本次更新后的源码编译 CommandTab，即可通过 `--version` 查询版本。**旧构建（包括早期同为构建号 13 的副本）可能忽略这个参数，直接启动切换器。** 不确定时请用下方的 `plutil`。
+
+```sh
+/Applications/CommandTab.app/Contents/MacOS/CommandTab --version
+```
+
+本次构建会输出 `CommandTab 0.5.6 (build 13)` 后退出。结果只对应指定路径下的副本。要确认正在运行的是哪一份，请在源码目录运行 `make locations`。
+
+如需在不启动应用的情况下读取版本号和构建号，请按实际安装位置调整路径，依次运行以下两条命令。
+
+```sh
+plutil -extract CFBundleShortVersionString raw "/Applications/CommandTab.app/Contents/Info.plist"
+plutil -extract CFBundleVersion raw "/Applications/CommandTab.app/Contents/Info.plist"
+```
 
 ### 查询状态
 

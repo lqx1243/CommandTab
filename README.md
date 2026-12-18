@@ -13,7 +13,7 @@ CommandTab is a lightweight macOS menu bar app. Use **⌘ Tab** to switch betwee
 
 Hold ⌘ and tap Tab to select a window. In this example, releasing ⌘ brings the **Downloads** window to the front.
 
-The menu contains only **Quit CommandTab**. From Terminal, you can [open the optional login guide](#open-at-login), [control the menu bar icon and its animation](#menu-bar-icon) or [check status as JSON](#check-status). You can also [customize timing and layout in the source](#timing-and-layout).
+The menu contains only **Quit CommandTab**. From Terminal, you can [open the optional login guide](#open-at-login), [control the menu bar icon and its animation](#menu-bar-icon), [check the version](#check-the-version) or [check status as JSON](#check-status). You can also [customize timing and layout in the source](#timing-and-layout).
 
 CommandTab is written in Swift with AppKit. AI tools assisted with development.
 
@@ -119,6 +119,23 @@ Hiding the icon keeps ⌘ Tab working. The warning triangle still appears if Acc
 To quit with the icon hidden, open the running app again in Finder. The icon returns until your next ⌘ Tab. Click it and choose **Quit CommandTab**. You can also select CommandTab in [Activity Monitor](https://support.apple.com/guide/activity-monitor/quit-a-process-actmntr1002/mac) and choose **Stop → Quit**. In Terminal, `pkill -TERM -x -u "$(id -u)" CommandTab` stops all processes named exactly `CommandTab` under your account.
 
 When the window list appears, the two windows in the icon slide past each other once and stay still until you release ⌘ or pick a window. Quick taps, empty desktops, hidden icons and Reduce Motion skip the animation. The animation setting only affects the menu bar icon.
+
+### Check the version
+
+Use `--version` with a copy built from source that includes this command. **Older copies, including an earlier build 13, may ignore the flag and start the switcher.** If unsure, use `plutil` below.
+
+```sh
+/Applications/CommandTab.app/Contents/MacOS/CommandTab --version
+```
+
+This build prints `CommandTab 0.5.6 (build 13)` and exits. The result describes only the copy at the specified path. To see which copy is running, use `make locations` in the source folder.
+
+To read the version and build number without launching the app, adjust the path as needed and run both commands.
+
+```sh
+plutil -extract CFBundleShortVersionString raw "/Applications/CommandTab.app/Contents/Info.plist"
+plutil -extract CFBundleVersion raw "/Applications/CommandTab.app/Contents/Info.plist"
+```
 
 ### Check status
 

@@ -22,13 +22,6 @@ final class SettingsGuide: NSPanel {
     private let isEnabled: () -> Bool
     private var onFinish: ((Bool) -> Void)?
 
-    // Keep the system's three-part release number separate from a hotfix suffix.
-    static func displayVersion(_ info: [String: Any]) -> String {
-        guard let version = info["CFBundleShortVersionString"] as? String else { return "" }
-        guard let revision = info["CommandTabRevision"] as? String, !revision.isEmpty else { return version }
-        return "\(version).\(revision)"
-    }
-
     static func runLoginGuide() {
         let bundle = Bundle.main
         let strings = AppStrings.current
@@ -44,7 +37,7 @@ final class SettingsGuide: NSPanel {
             print(strings[.loginEnabled])
             return
         }
-        let version = displayVersion(bundle.infoDictionary ?? [:])
+        let version = AppVersion().release
         let panel = SettingsGuide(purpose: .login, appURL: bundle.bundleURL, version: version, strings: strings,
                                   isEnabled: enabled) { confirmed in
             if confirmed { print(strings[.loginEnabled]) }

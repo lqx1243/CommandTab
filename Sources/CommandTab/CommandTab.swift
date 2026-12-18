@@ -32,6 +32,14 @@ struct MenuBarPreferences {
 final class CommandTab: NSObject, NSApplicationDelegate {
     static func main() throws {
         // Exit before starting AppKit, requesting access or installing a keyboard filter.
+        if CommandLine.arguments.dropFirst().first == "--version" {
+            guard let version = AppVersion().commandLine else {
+                FileHandle.standardError.write(Data("Run --version from inside CommandTab.app.\n".utf8))
+                exit(2)
+            }
+            print(version)
+            return
+        }
         if CommandLine.arguments.dropFirst().first == "--status" {
             let instances = NSRunningApplication.runningApplications(withBundleIdentifier: MenuBarPreferences.domain)
             let running = otherInstanceRunning(in: instances, sessionVisible: CGSessionCopyCurrentDictionary() != nil)
@@ -156,7 +164,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         }
         guard atLaunch, accessibilityGuide == nil else { return }
         let bundle = Bundle.main
-        let version = SettingsGuide.displayVersion(bundle.infoDictionary ?? [:])
+        let version = AppVersion().release
         let guide = SettingsGuide(purpose: .accessibility, appURL: bundle.bundleURL, version: version,
                                   strings: .current, isEnabled: { AXIsProcessTrusted() }) { [weak self] _ in
             self?.accessibilityGuide = nil

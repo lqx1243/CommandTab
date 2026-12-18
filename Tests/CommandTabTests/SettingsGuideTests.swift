@@ -44,10 +44,20 @@ import Testing
     }
 }
 
-@Test @MainActor func guideVersionSupportsOptionalHotfixRevision() {
-    let info = ["CFBundleShortVersionString": "0.5.5", "CFBundleVersion": "10"]
-    #expect(SettingsGuide.displayVersion(info) == "0.5.5")
-    #expect(SettingsGuide.displayVersion([:]).isEmpty)
+@Test func versionCommandAndGuidesUseTheSameRelease() {
+    let current = AppVersion(["CFBundleShortVersionString": "0.5.6", "CFBundleVersion": "13"])
+    #expect(current.release == "0.5.6")
+    #expect(current.commandLine == "CommandTab 0.5.6 (build 13)")
+    let hotfix = AppVersion(["CFBundleShortVersionString": "0.5.5", "CFBundleVersion": "11",
+                             "CommandTabRevision": "1"])
+    #expect(hotfix.release == "0.5.5.1")
+    #expect(hotfix.commandLine == "CommandTab 0.5.5.1 (build 11)")
+}
+
+@Test func versionCommandRejectsIncompleteBundleMetadata() {
+    #expect(AppVersion([:]).commandLine == nil)
+    #expect(AppVersion(["CFBundleVersion": "13"]).commandLine == nil)
+    #expect(AppVersion(["CFBundleShortVersionString": "0.5.6"]).commandLine == nil)
 }
 
 @Test(arguments: SettingsGuide.Purpose.allCases)
@@ -56,8 +66,8 @@ import Testing
     for language in ["en", "zh"] {
         let strings = AppStrings(preferences: [language])
         let url = URL(fileURLWithPath: "/Users/Example/My Tools/窗口切换.app")
-        let version = SettingsGuide.displayVersion(["CFBundleShortVersionString": "0.5.5",
-                                                   "CFBundleVersion": "11", "CommandTabRevision": "1"])
+        let version = AppVersion(["CFBundleShortVersionString": "0.5.5",
+                                  "CFBundleVersion": "11", "CommandTabRevision": "1"]).release
         let panel = SettingsGuide(purpose: purpose, appURL: url, version: version, strings: strings,
                                   isEnabled: { false }, onFinish: { _ in })
         defer { panel.dismissGuide() }
