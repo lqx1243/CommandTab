@@ -24,7 +24,7 @@ Download the source from **Code → Download ZIP** on the repository page and un
 > [!IMPORTANT]
 > **Review the exact source you downloaded before running any build or test command.** Build scripts can execute code on your Mac. Once you grant Accessibility access, CommandTab can filter keyboard events across apps and bring windows to the front.
 
-- Check [Makefile](Makefile) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
+- Check [Makefile](Makefile), [the packaging script](Tools/PackageApp.swift) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
 - Inspect the [app source](Sources/CommandTab), especially the [keyboard filter](Sources/CommandTab/HotKeys.swift) and [window handling](Sources/CommandTab/DesktopWindow.swift). Look for malicious or unexpected behavior such as recording keystrokes, saving window titles or sending data over the network.
 - If you plan to run the [tests](Tests/CommandTabTests), review those files too.
 
@@ -46,7 +46,13 @@ The deployment target is macOS 14. Building requires a **Swift 6** toolchain. In
 3. Finder selects the app. Drag it to Applications or `~/Applications` and **open it from its final location**.
 4. Enable CommandTab under **System Settings → Privacy & Security → Accessibility**. By default, the menu bar triangle changes to two overlapping windows when ready. Avoid running two switchers that both handle ⌘ Tab.
 
-The build targets the local architecture, bundles the icon and translations, and applies and verifies an ad hoc signature. It does not launch the app, request access or reset permissions. No remote installer or changes to system security settings are needed to compile it.
+The build targets the local architecture, bundles the icon and translations, and verifies the signature. It uses ad hoc signing by default. You can also [choose a signing identity](#keeping-accessibility-access). Building does not launch the app or reset permissions.
+
+### Open at login
+
+To start CommandTab when you sign in, go to **System Settings → General → Login Items & Extensions → Open at Login**. Click **+** and select the installed `CommandTab.app`. On macOS 14 the pane is called **Login Items**. Select the entry and click **−** to remove it.
+
+CommandTab never adds itself. This [macOS setting](https://support.apple.com/guide/mac-help/mh15189/mac) opens the main app after sign-in. It needs no separate background helper. If you move the app, check that the entry still points to the right copy.
 
 ## Controls
 
@@ -123,9 +129,31 @@ Accessibility is the only permission CommandTab requests. You can revoke it in S
 
 ## Update or remove
 
-For each update, [review the new source](#review-the-code-before-building) before rebuilding. Quit CommandTab from the menu bar and replace the app at the same location. A rebuild may change the local signature and require Accessibility access again. If the shortcut stops working, check that the permission refers to the current copy.
+Download and [review the new source](#review-the-code-before-building), then quit CommandTab. In the new source folder, run the command below with your actual installation path and reopen the app after it succeeds.
 
-To uninstall, quit the app, turn off its Accessibility access and move the app to the Trash.
+```sh
+make update APP="$HOME/Applications/CommandTab.app"
+```
+
+Use `APP="/Applications/CommandTab.app"` for a system-wide installation. Without `APP`, the target is `build/CommandTab.app` in the current project. The folder must be writable. You can also use `make app` and replace the app in Finder.
+
+`make update` builds locally, signs and verifies a temporary copy, then backs up the old app under `.build/` before swapping it in place. It skips identical bundles. It never downloads code, quits the app or clears permissions.
+
+### Keeping Accessibility access
+
+**Try ⌘ Tab before changing any permissions.** If it works, you're done. If the menu shows a permission warning, check the installed copy in **Privacy & Security → Accessibility** and allow it again if needed.
+
+macOS may [treat a different ad hoc build as a new app](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). If you already have an Apple Development identity, run `security find-identity -v -p codesigning` and pass the same identity's fingerprint as `SIGN_IDENTITY` to both `make app` and `make update`. Replace the example value below with the actual fingerprint.
+
+```sh
+make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFICATE_FINGERPRINT"
+```
+
+A consistent signing identity can help macOS recognize updates. Changing identities may require approval again. The build stops if the identity is unavailable or if it would replace a certificate-signed app with an ad hoc build.
+
+### Remove CommandTab
+
+Quit the app, remove its [login item](#open-at-login) if you added one, turn off its Accessibility access and move the app to the Trash.
 
 ## Compatibility and tests
 

@@ -24,7 +24,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 > [!IMPORTANT]
 > **运行任何构建或测试命令前，请先自行审核这次下载的源码。** 构建脚本可以在你的 Mac 上执行命令。获得辅助功能授权后，CommandTab 可以过滤全局按键事件，并将其他应用的窗口置前。
 
-- 检查 [Makefile](Makefile) 和 [Package.swift](Package.swift)，确认有没有意料之外的命令、下载或依赖。
+- 检查 [Makefile](Makefile)、[打包脚本](Tools/PackageApp.swift) 和 [Package.swift](Package.swift)，确认有没有意料之外的命令、下载或依赖。
 - 检查[应用源码](Sources/CommandTab)，尤其是[按键过滤](Sources/CommandTab/HotKeys.swift)和[窗口处理](Sources/CommandTab/DesktopWindow.swift)。留意记录按键、保存窗口标题、向外发送数据等恶意或异常行为。
 - 如果打算运行测试，也请先审核[测试代码](Tests/CommandTabTests)。
 
@@ -46,7 +46,13 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 3. 访达会选中生成的应用。把它拖到「应用程序」或个人的 `~/Applications` 文件夹，**从最终位置首次打开**。
 4. 在「系统设置 → 隐私与安全性 → 辅助功能」允许 CommandTab。默认情况下，菜单栏的三角形变成双窗图标后即可使用。请避免让多个工具同时接管 ⌘ Tab。
 
-`make app` 会在本机编译当前架构的程序，打包图标和中英文资源，再做本机临时签名和校验。无需运行远程安装脚本或关闭系统安全功能。这一步不会启动程序、申请或重置系统权限。
+`make app` 会在本机编译当前架构的程序，打包图标和中英文资源，再签名并校验。默认使用临时签名，也可[指定签名身份](#更新后保留辅助功能授权)。构建不会启动程序或重置权限。
+
+### 登录时打开
+
+要在登录 Mac 后自动启动 CommandTab，进入「系统设置 → 通用 → 登录项与扩展 → 登录时打开」，点 **＋**，选中实际使用的 `CommandTab.app`。macOS 14 中这一页叫「登录项」。要取消自动启动，选中它再点 **−**。
+
+CommandTab 不会自行添加登录项。[macOS 的这个选项](https://support.apple.com/zh-cn/guide/mac-help/mh15189/mac)会在你登录后打开主程序，无需额外的后台服务。移动应用后，请检查登录项是否仍指向正确的副本。
 
 ## 使用
 
@@ -123,9 +129,31 @@ CommandTab 只主动请求辅助功能授权。你可以随时在系统设置中
 
 ## 更新与移除
 
-每次更新时，请先[审核新版源码](#编译前请先审核源码)，确认可信后再编译。然后从菜单栏退出 CommandTab，用新应用替换原位置的旧版本。临时签名随构建变化，系统可能要求重新授权。若快捷键没有生效，先检查辅助功能列表里允许的应用是否对应当前路径。
+下载并[审核新版源码](#编译前请先审核源码)，退出 CommandTab。在新版源码目录运行以下命令，把路径换成实际安装位置。成功后重新打开应用。
 
-卸载时退出应用，在辅助功能列表关闭 CommandTab，再将应用移到废纸篓。
+```sh
+make update APP="$HOME/Applications/CommandTab.app"
+```
+
+安装在系统「应用程序」目录时，使用 `APP="/Applications/CommandTab.app"`。省略 `APP` 时，更新当前项目的 `build/CommandTab.app`。目标目录需要可写。也可以用 `make app` 生成应用后，在访达里手动替换。
+
+`make update` 会在本机编译，先在临时目录签名并校验，再把旧版备份到 `.build/`，最后在原路径整体替换应用。内容完全一致时跳过替换。命令不会下载代码、退出应用或清除权限。
+
+### 更新后保留辅助功能授权
+
+**先试 ⌘ Tab，切换正常就无需改权限。** 若菜单栏提示缺少授权，到「隐私与安全性 → 辅助功能」核对当前安装的副本，必要时重新允许。
+
+[临时签名与具体构建绑定](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)，换版后 macOS 可能把它当作新应用。如果已有 Apple Development 签名身份，运行 `security find-identity -v -p codesigning` 查看可用身份。首次构建和后续更新都可以通过 `SIGN_IDENTITY` 指定同一证书。下例中的占位符请换成实际的证书指纹。
+
+```sh
+make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFICATE_FINGERPRINT"
+```
+
+保持签名身份一致有助于系统识别更新。首次更换签名身份时仍可能需要重新授权。若指定的身份不可用，或即将用临时签名覆盖有证书签名的应用，构建会停止。
+
+### 移除 CommandTab
+
+退出应用，移除自行添加的[登录项](#登录时打开)，在辅助功能列表关闭 CommandTab，再将应用移到废纸篓。
 
 ## 兼容性与测试
 

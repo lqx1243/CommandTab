@@ -1,5 +1,6 @@
 APP := build/CommandTab.app
-CONTENTS := $(APP)/Contents
+SIGN_IDENTITY ?= -
+export APP SIGN_IDENTITY
 ICONSET := .build/AppIcon.iconset
 export CLANG_MODULE_CACHE_PATH := $(CURDIR)/.build/ModuleCache
 
@@ -10,19 +11,11 @@ TEST_FLAGS := -Xswiftc -plugin-path -Xswiftc "$(DEVELOPER)/usr/lib/swift/host/pl
               -Xlinker -rpath -Xlinker "$(DEVELOPER)/Library/Developer/Frameworks"
 endif
 
-.PHONY: app test
-app: .build/AppIcon.icns
+.PHONY: app update test
+app update: .build/AppIcon.icns
 	swift build -c release
-	mkdir -p "$(CONTENTS)/MacOS" "$(CONTENTS)/Resources"
-	cp Resources/Info.plist "$(CONTENTS)/Info.plist"
-	plutil -lint Resources/*.lproj/Localizable.strings
-	cp -R Resources/*.lproj "$(CONTENTS)/Resources/"
-	cp .build/AppIcon.icns "$(CONTENTS)/Resources/AppIcon.icns"
-	cp .build/release/CommandTab "$(CONTENTS)/MacOS/CommandTab.next"
-	mv -f "$(CONTENTS)/MacOS/CommandTab.next" "$(CONTENTS)/MacOS/CommandTab"
-	plutil -lint "$(CONTENTS)/Info.plist"
-	codesign --force --sign - --timestamp=none "$(APP)"
-	codesign --verify --strict "$(APP)"
+	plutil -lint Resources/Info.plist Resources/*.lproj/Localizable.strings
+	swift Tools/PackageApp.swift $@
 
 .build/AppIcon.png: Resources/AppIcon.svg
 	mkdir -p .build
