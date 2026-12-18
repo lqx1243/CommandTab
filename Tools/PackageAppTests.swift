@@ -5,12 +5,13 @@ func testPackaging() throws {
     defer { try? files.removeItem(at: root) }
 
     func fixture(_ path: String, _ version: String = "0.5.9", _ build: String = "12",
-                 identifier: String = bundleID) throws -> URL {
+                 identifier: String = bundleID, revision: String? = nil) throws -> URL {
         let url = root.appendingPathComponent(path)
         let contents = url.appendingPathComponent("Contents")
         try files.createDirectory(at: contents, withIntermediateDirectories: true)
-        let info = ["CFBundleIdentifier": identifier, "CFBundleExecutable": "CommandTab",
+        var info = ["CFBundleIdentifier": identifier, "CFBundleExecutable": "CommandTab",
                     "CFBundleShortVersionString": version, "CFBundleVersion": build]
+        info["CommandTabRevision"] = revision
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appendingPathComponent("Info.plist"))
         return url
@@ -73,6 +74,13 @@ func testPackaging() throws {
     precondition(rejects(try renamed.checkUpgrade(to: lowerBuild)))
     precondition(rejects(try invalid.checkUpgrade(to: newer)))
     precondition(rejects(try renamed.checkUpgrade(to: invalidVersion)))
+    let release = try Installation(fixture("Release.app", "0.5.5", "10"))!
+    let hotfix = try Installation(fixture("Hotfix.app", "0.5.5", "11", revision: "1"))!
+    precondition(release.description.hasSuffix("0.5.5 (build 10)"))
+    precondition(hotfix.description.hasSuffix("0.5.5.1 (build 11)"))
+    try release.checkUpgrade(to: hotfix)
+    precondition(rejects(try hotfix.checkUpgrade(to: release)))
+
     // Sign two disposable, same-version apps. A changed resource changes their
     // ad hoc identity. Never run either executable or the real reset command.
     let src = root.appendingPathComponent("main.c")

@@ -166,6 +166,8 @@ Download a fresh ZIP from **Code → Download ZIP**, extract it and [review the 
 make locations
 ```
 
+The guides and `make locations` show the full revision, for example `0.5.5.1`. Finder may show the three-part macOS version `0.5.5`. Build 11 identifies this revision.
+
 Note the full path of the copy to update. The list includes versions and running status for apps directly inside `~/Applications` and `/Applications`, plus running copies elsewhere. For a stopped app in another folder, find its path in Finder.
 
 **Quit the copy you’re updating and close its guide.** If the new build doesn’t meet the old app’s signing requirement, the update [resets Accessibility access](#when-an-update-resets-accessibility-access) for every copy with the same bundle ID in your account. In that case, quit **all** those copies and guides before updating.

@@ -154,7 +154,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         }
         guard atLaunch, accessibilityGuide == nil else { return }
         let bundle = Bundle.main
-        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let version = SettingsGuide.displayVersion(bundle.infoDictionary ?? [:])
         let guide = SettingsGuide(purpose: .accessibility, appURL: bundle.bundleURL, version: version,
                                   strings: .current, isEnabled: { AXIsProcessTrusted() }) { [weak self] _ in
             self?.accessibilityGuide = nil

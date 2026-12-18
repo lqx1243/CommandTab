@@ -44,17 +44,27 @@ import Testing
     }
 }
 
+@Test @MainActor func guideVersionSupportsOptionalHotfixRevision() {
+    let info = ["CFBundleShortVersionString": "0.5.5", "CFBundleVersion": "10"]
+    #expect(SettingsGuide.displayVersion(info) == "0.5.5")
+    #expect(SettingsGuide.displayVersion([:]).isEmpty)
+}
+
 @Test(arguments: SettingsGuide.Purpose.allCases)
 @MainActor func guideFitsBothLanguagesAndShowsTheSelectedPath(_ purpose: SettingsGuide.Purpose) throws {
     _ = NSApplication.shared
     for language in ["en", "zh"] {
         let strings = AppStrings(preferences: [language])
         let url = URL(fileURLWithPath: "/Users/Example/My Tools/窗口切换.app")
-        let panel = SettingsGuide(purpose: purpose, appURL: url, version: "0.5.5", strings: strings,
+        let version = SettingsGuide.displayVersion(["CFBundleShortVersionString": "0.5.5",
+                                                   "CFBundleVersion": "11", "CommandTabRevision": "1"])
+        let panel = SettingsGuide(purpose: purpose, appURL: url, version: version, strings: strings,
                                   isEnabled: { false }, onFinish: { _ in })
         defer { panel.dismissGuide() }
         let view = try #require(panel.contentView)
         let labels = view.subviews.compactMap { $0 as? NSTextField }
+        let release = try #require(labels.first { $0.stringValue == "CommandTab 0.5.5.1" })
+        #expect(release.intrinsicContentSize.width <= release.frame.width)
         let step = try #require(labels.first { $0.stringValue == strings[purpose.steps] })
         #expect(panel.title == strings[purpose.title])
         let heading = try #require(labels.first { $0.stringValue == panel.title })

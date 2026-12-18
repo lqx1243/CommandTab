@@ -44,6 +44,7 @@ struct Installation: Equatable {
     let id: FileID
     let version: String
     let build: String
+    let revision: String?
 
     init?(_ url: URL) throws {
         var metadata = stat()
@@ -62,9 +63,13 @@ struct Installation: Equatable {
         id = FileID(device: metadata.st_dev, inode: metadata.st_ino)
         version = info["CFBundleShortVersionString"] as? String ?? "?"
         build = info["CFBundleVersion"] as? String ?? "?"
+        revision = info["CommandTabRevision"] as? String
     }
 
-    var description: String { "\(url.path) — \(version) (build \(build))" }
+    var description: String {
+        let suffix = revision.flatMap { $0.isEmpty ? nil : ".\($0)" } ?? ""
+        return "\(url.path) — \(version)\(suffix) (build \(build))"
+    }
 
     var supportsLoginGuide: Bool { (UInt(build) ?? 0) >= 9 }
 
