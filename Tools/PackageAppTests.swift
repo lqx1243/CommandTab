@@ -101,10 +101,29 @@ func testPackaging() throws {
 
     let original = try signed("Original", contents: "old")
     let updated = try signed("Updated", contents: "new")
-    let target = root.appendingPathComponent("Installed.app")
+    // Resolve APP relative to the new source folder, even with other copies installed.
+    let sourceFolder = root.appendingPathComponent("New Source")
+    let toolsFolder = root.appendingPathComponent("我的工具 Tools")
+    try files.createDirectory(at: sourceFolder, withIntermediateDirectories: false)
+    try files.createDirectory(at: toolsFolder, withIntermediateDirectories: false)
+    let target: URL
+    do {
+        let originalDirectory = files.currentDirectoryPath
+        precondition(files.changeCurrentDirectoryPath(sourceFolder.path))
+        defer { precondition(files.changeCurrentDirectoryPath(originalDirectory)) }
+        target = try destination("../我的工具 Tools/窗口切换.app")
+    }
+    let expectedPath = toolsFolder.resolvingSymlinksInPath().appendingPathComponent("窗口切换.app")
+    precondition(target.path == expectedPath.path)
     let backups = root.appendingPathComponent("Backups")
     try files.createDirectory(at: backups, withIntermediateDirectories: false)
     try files.copyItem(at: original, to: target)
+    let custom = try Installation(target)!
+    let whileRunning = try discover([custom])
+    let afterQuitting = try discover()
+    let selected = try discover(explicit: target)
+    precondition(whileRunning.contains(custom.id) && !afterQuitting.contains(custom.id))
+    precondition(selected == [custom.id])
     let same = try signingIdentityChanged(from: target, to: original)
     let changed = try signingIdentityChanged(from: target, to: updated)
     precondition(!same && changed)

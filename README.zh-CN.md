@@ -45,7 +45,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
    make app && open -R build/CommandTab.app
    ```
 
-3. 访达会选中生成的应用。把它拖到「应用程序」或个人的 `~/Applications` 文件夹，**从最终位置首次打开**。
+3. 访达会选中生成的应用。将整个 `CommandTab.app` 移到你准备长期保留的文件夹，例如「应用程序」或自己的工具目录，**从最终位置首次打开**。应用从自身包内加载资源，移出源码目录后即可删除源码。
 4. [允许 CommandTab 使用辅助功能](#允许使用辅助功能)。请避免让多个工具同时接管 ⌘ Tab。
 
 `make app` 会在本机编译当前架构的程序，打包图标和中英文资源，再签名并校验。默认使用临时签名，也可[指定签名身份](#使用证书签名)。`make app` 不会启动程序或重置权限。
@@ -178,7 +178,7 @@ make locations
 make update
 ```
 
-要指定某份应用，请使用完整路径。例如，应用在系统「应用程序」文件夹时，运行以下命令。
+要指定某份应用，请设置 `APP`。例如，应用在系统「应用程序」文件夹时，运行以下命令。
 
 ```sh
 make update APP="/Applications/CommandTab.app"
@@ -188,6 +188,13 @@ make update APP="/Applications/CommandTab.app"
 
 ```sh
 make update APP="$HOME/Mac Tools/CommandTab.app"
+```
+
+也可以使用相对于新版源码目录（含 Makefile）的路径。例如，源码目录和 `Mac Tools` 在同一层时，先用第一条命令核对目标路径，确认无误再运行第二条。
+
+```sh
+make locations APP="../Mac Tools/CommandTab.app"
+make update APP="../Mac Tools/CommandTab.app"
 ```
 
 `make update` 会重新编译并在原位置替换应用，**不会自动启动应用**。更新成功后，请在访达中从原路径重新打开它。如果授权已重置，请[重新允许辅助功能](#允许使用辅助功能)。无需手动搬动新应用。

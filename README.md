@@ -45,7 +45,7 @@ The deployment target is macOS 14. Building requires a **Swift 6** toolchain. In
    make app && open -R build/CommandTab.app
    ```
 
-3. Finder selects the app. Drag it to Applications or `~/Applications` and **open it from its final location**.
+3. Finder selects the app. Move the entire `CommandTab.app` to a folder you plan to keep, such as Applications or your own tools folder. **Open it from its final location.** The app loads its resources from inside the bundle, so you can delete the source folder after moving the app out of it.
 4. [Grant Accessibility access](#grant-accessibility-access) to CommandTab. Avoid running two switchers that both handle ⌘ Tab.
 
 `make app` targets the local architecture, bundles the icon and translations, and verifies the signature. It uses ad hoc signing by default. You can also [choose a signing identity](#signing-with-a-certificate). `make app` does not launch the app or reset permissions.
@@ -178,7 +178,7 @@ Run one of the following commands from the new source folder. If `make locations
 make update
 ```
 
-To select a particular copy, give its full path. For the shared Applications folder, use this command.
+To select a particular copy, set `APP`. For the shared Applications folder, use this command.
 
 ```sh
 make update APP="/Applications/CommandTab.app"
@@ -188,6 +188,13 @@ For a custom folder, specify the path even if the app appeared in the list while
 
 ```sh
 make update APP="$HOME/Mac Tools/CommandTab.app"
+```
+
+You can also give a path relative to the source folder containing the Makefile. For example, if the source folder and `Mac Tools` are side by side, check the target first. Run the second command only if the path is correct.
+
+```sh
+make locations APP="../Mac Tools/CommandTab.app"
+make update APP="../Mac Tools/CommandTab.app"
 ```
 
 `make update` rebuilds and replaces the app in place. **It doesn’t launch the app.** After the update succeeds, reopen the app at the same path in Finder. If the updater reset access, [grant it again](#grant-accessibility-access). You don’t need to move the new app by hand.

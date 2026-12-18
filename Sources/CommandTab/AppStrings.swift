@@ -26,7 +26,7 @@ struct AppStrings {
     }
 
     private static var resources: URL {
-        if Bundle.main.bundleURL.pathExtension == "app" {
+        if Bundle.main.bundleURL.pathExtension.lowercased() == "app" {
             return Bundle.main.resourceURL ?? Bundle.main.bundleURL
         }
         // SwiftPM runs the test executable outside the packaged app.
