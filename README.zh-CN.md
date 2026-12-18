@@ -190,6 +190,16 @@ make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFIC
 
 保持签名身份一致有助于系统识别更新。首次更换签名身份时仍可能需要重新授权。若指定的身份不可用，或即将用临时签名覆盖有证书签名的应用，构建会停止。
 
+#### 更新后重新允许辅助功能仍无效
+
+如果重新允许并重启后，CommandTab 仍提示缺少辅助功能权限，请退出所有副本。此时可以按 [Apple 的说明](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos)，仅重置当前用户对 CommandTab 的辅助功能记录。
+
+```sh
+tccutil reset Accessibility local.commandtab.CommandTab
+```
+
+这会影响使用同一应用标识的所有副本。从安装位置重新打开应用，在「隐私与安全性 → 辅助功能」中允许 CommandTab。列表没有它时，点 **＋** 选中该副本。登录项独立管理，无需重新添加。
+
 ### 移除 CommandTab
 
 退出应用，移除自行添加的[登录项](#登录时打开)，在辅助功能列表关闭 CommandTab，再将应用移到废纸篓。

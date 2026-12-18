@@ -190,6 +190,16 @@ make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFIC
 
 A consistent signing identity can help macOS recognize updates. Changing identities may require approval again. The build stops if the identity is unavailable or if it would replace a certificate-signed app with an ad hoc build.
 
+#### If Accessibility still fails after an update
+
+If CommandTab still shows an Accessibility warning after you allow it again and reopen it, quit all copies. As a last resort, [reset only CommandTab’s Accessibility record](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos) for your account.
+
+```sh
+tccutil reset Accessibility local.commandtab.CommandTab
+```
+
+This affects all copies sharing that bundle ID. Reopen the installed app and allow it in **Privacy & Security → Accessibility**. If it’s missing, click **+** and select that copy. The login item is independent. You don’t need to add it again.
+
 ### Remove CommandTab
 
 Quit the app, remove its [login item](#open-at-login) if you added one, turn off its Accessibility access and move the app to the Trash.
