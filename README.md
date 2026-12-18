@@ -48,7 +48,7 @@ The deployment target is macOS 14. Building requires a **Swift 6** toolchain. In
 3. Finder selects the app. Drag it to Applications or `~/Applications` and **open it from its final location**.
 4. [Grant Accessibility access](#grant-accessibility-access) to CommandTab. Avoid running two switchers that both handle ⌘ Tab.
 
-The build targets the local architecture, bundles the icon and translations, and verifies the signature. It uses ad hoc signing by default. You can also [choose a signing identity](#keeping-accessibility-access). Building does not launch the app or reset permissions.
+`make app` targets the local architecture, bundles the icon and translations, and verifies the signature. It uses ad hoc signing by default. You can also [choose a signing identity](#signing-with-a-certificate). `make app` does not launch the app or reset permissions.
 
 ### Grant Accessibility access
 
@@ -168,43 +168,51 @@ make locations
 
 Note the full path of the copy to update. The list includes versions and running status for apps directly inside `~/Applications` and `/Applications`, plus running copies elsewhere. For a stopped app in another folder, find its path in Finder.
 
-**Quit the copy you’re updating and close its login guide.** Run one of the examples below from the new source folder. Replace the path in both commands with your existing app’s full path. The update builds and replaces the app in place, then `open` launches that same copy. You don’t need to move the new app by hand.
+**Quit the copy you’re updating and close its guide.** If the new build doesn’t meet the old app’s signing requirement, the update [resets Accessibility access](#when-an-update-resets-accessibility-access) for every copy with the same bundle ID in your account. In that case, quit **all** those copies and guides before updating.
 
-For the shared Applications folder, run the following commands.
-
-```sh
-make update APP="/Applications/CommandTab.app" && open "/Applications/CommandTab.app"
-```
-
-For a folder such as `Mac Tools` in your home directory, keep the quotes around paths with spaces.
+Run one of the following commands from the new source folder. If `make locations` still finds just the intended copy after you quit, use the short form.
 
 ```sh
-make update APP="$HOME/Mac Tools/CommandTab.app" && open "$HOME/Mac Tools/CommandTab.app"
+make update
 ```
+
+To select a particular copy, give its full path. For the shared Applications folder, use this command.
+
+```sh
+make update APP="/Applications/CommandTab.app"
+```
+
+For a custom folder, specify the path even if the app appeared in the list while running. Keep the quotes around paths with spaces.
+
+```sh
+make update APP="$HOME/Mac Tools/CommandTab.app"
+```
+
+`make update` rebuilds and replaces the app in place. **It doesn’t launch the app.** After the update succeeds, reopen the app at the same path in Finder. If the updater reset access, [grant it again](#grant-accessibility-access). You don’t need to move the new app by hand.
 
 An explicit path must point to an existing app in a writable folder. A wrong path stops the update. Without `APP`, `make update` stops if it finds multiple candidates. It falls back to an inactive `build/CommandTab.app` in the current source folder only if no other candidates are found.
 
-`make update` signs and verifies the new app, skips identical bundles and refuses to replace a running copy or downgrade the version or same-version build number. It does not download code or quit the app. The default update preserves the existing permission record.
+`make update` signs and verifies the new app, skips identical bundles and refuses to replace a running copy or downgrade the version or same-version build number. It does not download code or quit the app.
 
 Before replacing the app, the updater saves the old copy in **`.build/` inside the new source folder**. To keep the backup, move it elsewhere before deleting that folder.
 
-#### Optional cleanup when updating an ad hoc build
+### When an update resets Accessibility access
 
-If you have repeatedly seen an enabled but ineffective Accessibility switch after a local update, you can request a reset **instead of the normal update command**. Quit every copy and guide first. Keep the existing app in place for the backup.
+`make update` automatically checks whether the new app satisfies the installed app’s [designated requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements), the signing rule macOS uses to recognize the same app across builds.
 
-```sh
-make update APP="/Applications/CommandTab.app" RESET_ACCESSIBILITY=1 && open "/Applications/CommandTab.app"
-```
+- If **the new app meets the requirement**, the updater keeps the existing record even if the version changes.
+- If **the check confirms a mismatch**, the updater runs `/usr/bin/tccutil reset Accessibility local.commandtab.CommandTab` only after successfully replacing the app. You must grant access yourself when you reopen the app.
+- If **the comparison fails with an error**, the update stops before replacement and leaves the record untouched.
 
-Only after a successful replacement with a different ad hoc signature does this option reset Accessibility for **all CommandTab copies with the same bundle ID** in your account. Approve the new copy when it opens. Other apps and login items are unaffected. An identical build skips cleanup. If you already updated, use [manual recovery](#if-accessibility-still-fails-after-an-update) instead.
+The reset affects only Accessibility for `local.commandtab.CommandTab` in your account, across **all copies**. Login items stay unchanged. Identical bundles, failed builds or replacements, `make app` and launching without access never trigger a reset.
 
-### Keeping Accessibility access
+Ad hoc signatures are tied to a specific build. Even rebuilding the same version in a different source folder can change the signature. If the updater kept the record, try ⌘ Tab before changing permissions.
+
+### Signing with a certificate
 
 Building locally with Command Line Tools requires neither the full Xcode app nor an Apple developer account. Sharing the source is free. A [free Apple Account](https://developer.apple.com/help/account/basics/about-your-developer-account/) can use a Personal Team in Xcode for local development. If Xcode creates a usable [Apple Development identity](https://developer.apple.com/help/account/certificates/certificates-overview/), you can reuse it below. Selecting Sign to Run Locally still uses ad hoc signing. Developer ID and notarization for distributing a finished app are separate.
 
-Rebuilding the same version in a different source folder can change the signed binary. **Try ⌘ Tab before changing any permissions.** If it works, you're done. If the menu shows a permission warning, check the installed copy in **Privacy & Security → Accessibility** and allow it again if needed.
-
-macOS may [treat a different ad hoc build as a new app](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). If you already have an Apple Development identity, run `security find-identity -v -p codesigning` and pass the same identity's fingerprint as `SIGN_IDENTITY` to both `make app` and `make update`. Replace the example value below with the actual fingerprint.
+If you already have an Apple Development identity, run `security find-identity -v -p codesigning` and pass the same identity's fingerprint as `SIGN_IDENTITY` to both `make app` and `make update`. Replace the example value below with the actual fingerprint.
 
 ```sh
 make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFICATE_FINGERPRINT"
@@ -212,9 +220,9 @@ make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFIC
 
 A consistent signing identity can help macOS recognize updates. Changing identities may require approval again. The build stops if the identity is unavailable or if it would replace a certificate-signed app with an ad hoc build.
 
-#### If Accessibility still fails after an update
+### If Accessibility still fails after an update
 
-If CommandTab still shows an Accessibility warning after you allow it again and reopen it, quit all copies. As a last resort, [reset only CommandTab’s Accessibility record](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos) for your account.
+If CommandTab still shows an Accessibility warning after you allow it again and reopen it, quit all copies and close all guides. As a last resort, [reset only CommandTab’s Accessibility record](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos) for your account.
 
 ```sh
 tccutil reset Accessibility local.commandtab.CommandTab
@@ -230,7 +238,7 @@ Quit the app, remove its [login item](#open-at-login) if you added one, turn off
 
 Some windows may be missing or resist activation. System Settings and Passwords have been reported to appear in the list without coming to the front. Steam's main window has appeared in the list, but focus order for multiple helper-owned windows still needs verification. Full-screen windows, Spaces and multiple displays can behave differently across apps.
 
-Contributors can run `make test` in a logged-in graphical session. It covers switching, guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. Run `make test-package` to check installation selection and version comparisons on temporary fixtures. Tests are optional for installation.
+Contributors can run `make test` in a logged-in graphical session. It covers switching, guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. Run `make test-package` to check install paths, version comparisons and signature changes on temporary signed apps. The tests simulate permission resets. Tests are optional for installation.
 
 ## License
 

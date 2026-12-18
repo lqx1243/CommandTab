@@ -48,7 +48,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 3. 访达会选中生成的应用。把它拖到「应用程序」或个人的 `~/Applications` 文件夹，**从最终位置首次打开**。
 4. [允许 CommandTab 使用辅助功能](#允许使用辅助功能)。请避免让多个工具同时接管 ⌘ Tab。
 
-`make app` 会在本机编译当前架构的程序，打包图标和中英文资源，再签名并校验。默认使用临时签名，也可[指定签名身份](#更新后保留辅助功能授权)。构建不会启动程序或重置权限。
+`make app` 会在本机编译当前架构的程序，打包图标和中英文资源，再签名并校验。默认使用临时签名，也可[指定签名身份](#使用证书签名)。`make app` 不会启动程序或重置权限。
 
 ### 允许使用辅助功能
 
@@ -168,43 +168,51 @@ make locations
 
 记下要更新的应用的完整路径。列表会显示 `~/Applications` 和 `/Applications` 第一层的应用，以及其他位置正在运行的副本，包括版本和运行状态。如果应用放在其他文件夹且已退出，请在访达中确认路径。
 
-**退出要更新的那份 CommandTab，并关闭它的登录引导。** 在新版源码目录选择下面一个示例，把两处路径都换成现有应用的完整路径。`make update` 会重新编译并在原位置替换应用，成功后 `open` 会从同一路径重新打开它，无需手动搬动应用。
+**退出要更新的那份 CommandTab，并关闭它的引导。** 如果新程序不满足旧程序的签名要求，更新会[重置辅助功能授权](#哪些更新会重置辅助功能授权)。这种情况下，请先退出当前用户下的**所有同标识副本**并关闭相关引导。
 
-如果应用在系统「应用程序」文件夹，运行以下命令。
-
-```sh
-make update APP="/Applications/CommandTab.app" && open "/Applications/CommandTab.app"
-```
-
-如果应用在个人主目录下的普通文件夹，例如 `Mac Tools`，路径含空格时请保留引号。
+在新版源码目录选择下面一条命令运行。退出后，如果 `make locations` 仍然只找到你要更新的那一份，直接运行以下命令。
 
 ```sh
-make update APP="$HOME/Mac Tools/CommandTab.app" && open "$HOME/Mac Tools/CommandTab.app"
+make update
 ```
+
+要指定某份应用，请使用完整路径。例如，应用在系统「应用程序」文件夹时，运行以下命令。
+
+```sh
+make update APP="/Applications/CommandTab.app"
+```
+
+如果应用在自定义文件夹，即使运行时能被列出，退出后也请指定路径。路径含空格时请保留引号。
+
+```sh
+make update APP="$HOME/Mac Tools/CommandTab.app"
+```
+
+`make update` 会重新编译并在原位置替换应用，**不会自动启动应用**。更新成功后，请在访达中从原路径重新打开它。如果授权已重置，请[重新允许辅助功能](#允许使用辅助功能)。无需手动搬动新应用。
 
 指定的应用必须存在，所在文件夹需要可写。路径错误时更新会停止。省略 `APP` 时，`make update` 若发现多个候选就会停止。只有找不到其他候选时，才会选用当前源码目录中未运行的 `build/CommandTab.app`。
 
-`make update` 会签名并校验新应用，内容完全一致时跳过替换。程序仍在运行、目标版本更高或同版本构建号更高时，拒绝覆盖。命令不会下载代码或退出应用，默认保留原有授权记录。
+`make update` 会签名并校验新应用，内容完全一致时跳过替换。程序仍在运行、目标版本更高或同版本构建号更高时，拒绝覆盖。命令不会下载代码或退出应用。
 
 替换前，旧版会备份到**新版源码目录下的 `.build/`**。如需保留备份，请先把它移到别处，再删除源码文件夹。
 
-#### 更新临时签名版本时可选择清除旧授权
+### 哪些更新会重置辅助功能授权
 
-如果每次本地更新后都碰到辅助功能开关已开却无效，可以**用下面的命令替代普通更新命令**。先退出所有 CommandTab 副本和引导，保留原应用供备份。
+`make update` 会自动检查新程序是否满足已安装程序的[签名要求（designated requirement）](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)。macOS 用这条规则判断两次构建的程序是否属于同一应用。
 
-```sh
-make update APP="/Applications/CommandTab.app" RESET_ACCESSIBILITY=1 && open "/Applications/CommandTab.app"
-```
+- **要求匹配**时，即使版本号变化，也会保留原有授权记录。
+- **确认不匹配**时，只有成功替换应用后，更新工具才会执行 `/usr/bin/tccutil reset Accessibility local.commandtab.CommandTab`。重新打开应用后，需要你亲自授权。
+- **比较出错**时，更新会在替换前停止，原有授权记录不变。
 
-只有成功替换应用且新旧临时签名确实不同时，才会重置当前用户对**所有同标识 CommandTab 副本**的辅助功能记录。新版打开后请重新允许。其他应用和登录项不受影响。内容相同时会跳过，因此已经更新却无法授权时请按[手动恢复步骤](#更新后重新允许辅助功能仍无效)处理。
+重置仅限当前用户对 `local.commandtab.CommandTab` 的辅助功能授权，影响**所有同标识副本**。登录项不变。内容相同、构建或替换失败、仅运行 `make app`、启动时缺少授权，都不会触发重置。
 
-### 更新后保留辅助功能授权
+临时签名与具体构建绑定。即使版本号相同，换一个源码目录编译也可能使签名变化。如果更新保留了授权记录，先试 ⌘ Tab，切换正常就无需改权限。
+
+### 使用证书签名
 
 使用命令行工具在本机编译时，无需安装完整 Xcode，也无需注册 Apple 开发者账户。只发布源码同样无需付费会员。可在完整 Xcode 中使用[免费 Apple 账户的 Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account/) 进行本机开发。若创建了可用的 [Apple Development 签名身份](https://developer.apple.com/help/account/certificates/certificates-overview/)，可以按下文复用。选择 Sign to Run Locally 仍然使用临时签名。对外分发已编译应用时使用的 Developer ID 和公证另有要求。
 
-即使版本号相同，换一个源码目录编译也可能使临时签名变化。**先试 ⌘ Tab，切换正常就无需改权限。** 若菜单栏提示缺少授权，到「隐私与安全性 → 辅助功能」核对当前安装的副本，必要时重新允许。
-
-[临时签名与具体构建绑定](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)，换版后 macOS 可能把它当作新应用。如果已有 Apple Development 签名身份，运行 `security find-identity -v -p codesigning` 查看可用身份。首次构建和后续更新都可以通过 `SIGN_IDENTITY` 指定同一证书。下例中的占位符请换成实际的证书指纹。
+如果已有 Apple Development 签名身份，运行 `security find-identity -v -p codesigning` 查看可用身份。首次构建和后续更新都可以通过 `SIGN_IDENTITY` 指定同一证书。下例中的占位符请换成实际的证书指纹。
 
 ```sh
 make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFICATE_FINGERPRINT"
@@ -212,9 +220,9 @@ make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFIC
 
 保持签名身份一致有助于系统识别更新。首次更换签名身份时仍可能需要重新授权。若指定的身份不可用，或即将用临时签名覆盖有证书签名的应用，构建会停止。
 
-#### 更新后重新允许辅助功能仍无效
+### 更新后重新允许辅助功能仍无效
 
-如果重新允许并重启后，CommandTab 仍提示缺少辅助功能权限，请退出所有副本。此时可以按 [Apple 的说明](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos)，仅重置当前用户对 CommandTab 的辅助功能记录。
+如果重新允许并重启后，CommandTab 仍提示缺少辅助功能权限，请退出所有副本并关闭所有引导。此时可以按 [Apple 的说明](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos)，仅重置当前用户对 CommandTab 的辅助功能记录。
 
 ```sh
 tccutil reset Accessibility local.commandtab.CommandTab
@@ -230,7 +238,7 @@ tccutil reset Accessibility local.commandtab.CommandTab
 
 特殊窗口可能缺失或无法置前。已有「系统设置」和「密码」可见却无法切入的反馈。Steam 主窗口已能列出，助手进程持有多个窗口时的焦点顺序仍需核实。全屏、跨桌面和外接显示器的表现也可能因应用而异。
 
-开发者可在已登录图形桌面的 Mac 上运行 `make test`，检查窗口切换、引导卡片的布局和状态处理。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。`make test-package` 会用临时副本检查安装路径选择和版本比较。安装无需运行测试。
+开发者可在已登录图形桌面的 Mac 上运行 `make test`，检查窗口切换、引导卡片的布局和状态处理。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。`make test-package` 会用临时签名副本检查安装路径、版本比较和签名变化，只模拟权限重置。安装无需运行测试。
 
 ## 许可证
 

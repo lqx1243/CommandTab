@@ -6,10 +6,6 @@ export APP
 endif
 SIGN_IDENTITY ?= -
 export SIGN_IDENTITY
-# Never inherit a permission reset request from the shell environment.
-ifneq ($(origin RESET_ACCESSIBILITY),command line)
-unexport RESET_ACCESSIBILITY
-endif
 ICONSET := .build/AppIcon.iconset
 export CLANG_MODULE_CACHE_PATH := $(CURDIR)/.build/ModuleCache
 

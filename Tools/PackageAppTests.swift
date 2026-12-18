@@ -1,4 +1,4 @@
-// make test-package uses only temporary plists and simulated running copies.
+// Temporary bundles only. No apps are launched and no permissions are touched.
 func testPackaging() throws {
     let root = files.temporaryDirectory.appendingPathComponent("CommandTab-test-\(UUID())")
     try files.createDirectory(at: root, withIntermediateDirectories: false)
@@ -73,5 +73,71 @@ func testPackaging() throws {
     precondition(rejects(try renamed.checkUpgrade(to: lowerBuild)))
     precondition(rejects(try invalid.checkUpgrade(to: newer)))
     precondition(rejects(try renamed.checkUpgrade(to: invalidVersion)))
-    print("Package destination, running-copy and version checks passed.")
+    // Sign two disposable, same-version apps. A changed resource changes their
+    // ad hoc identity. Never run either executable or the real reset command.
+    let src = root.appendingPathComponent("main.c")
+    let binary = root.appendingPathComponent("fixture")
+    try Data("int main(void) { return 0; }".utf8).write(to: src)
+    try run("/usr/bin/cc", [src.path, "-o", binary.path])
+    func signed(_ name: String, contents: String) throws -> URL {
+        let app = try fixture(name + ".app")
+        let macOS = app.appendingPathComponent("Contents/MacOS")
+        let resources = app.appendingPathComponent("Contents/Resources")
+        try files.createDirectory(at: macOS, withIntermediateDirectories: false)
+        try files.createDirectory(at: resources, withIntermediateDirectories: false)
+        try files.copyItem(at: binary, to: macOS.appendingPathComponent("CommandTab"))
+        try Data(contents.utf8).write(to: resources.appendingPathComponent("message"))
+        try run("/usr/bin/codesign", ["-f", "-s", "-", "--timestamp=none", app.path])
+        return app
+    }
+
+    let original = try signed("Original", contents: "old")
+    let updated = try signed("Updated", contents: "new")
+    let target = root.appendingPathComponent("Installed.app")
+    let backups = root.appendingPathComponent("Backups")
+    try files.createDirectory(at: backups, withIntermediateDirectories: false)
+    try files.copyItem(at: original, to: target)
+    let same = try signingIdentityChanged(from: target, to: original)
+    let changed = try signingIdentityChanged(from: target, to: updated)
+    precondition(!same && changed)
+    var resets = 0
+    func replace(with source: URL, updating: Bool = true,
+                 running: () throws -> [Installation]? = { [] }) throws {
+        let staged = root.appendingPathComponent("Stage-\(UUID()).app")
+        try files.copyItem(at: source, to: staged)
+        try install(staged, at: target, previous: Installation(target), updating: updating,
+                    backupDirectory: backups, running: running) {
+            precondition(files.contentsEqual(atPath: target.path, andPath: source.path))
+            resets += 1
+        }
+    }
+    try replace(with: original)
+    precondition(rejects(try replace(with: updated, running: { nil })))
+    precondition(rejects(try replace(with: updated, running: { [development] })))
+    let damaged = try signed("Damaged", contents: "before")
+    try Data("after".utf8).write(to: damaged.appendingPathComponent("Contents/Resources/message"))
+    precondition(rejects(try replace(with: damaged)))
+    precondition(rejects(try signingIdentityChanged(from: damaged, to: updated)))
+    precondition(files.contentsEqual(atPath: target.path, andPath: original.path) && resets == 0)
+    try replace(with: updated)
+    let saved = try files.contentsOfDirectory(at: backups, includingPropertiesForKeys: [])
+    precondition(saved.count == 1 && files.contentsEqual(atPath: original.path, andPath: saved[0].path))
+    precondition(resets == 1)
+    try replace(with: updated)
+    try replace(with: original, updating: false)
+    precondition(resets == 1)
+
+    // An app can start during the backup or immediately after replacement.
+    // Neither race may clear a live instance's permission.
+    for startsAt in [2, 3] {
+        var checks = 0
+        precondition(rejects(try replace(with: updated, running: {
+            checks += 1
+            return checks < startsAt ? [] : [development]
+        })))
+        let expected = startsAt == 2 ? original : updated
+        precondition(files.contentsEqual(atPath: target.path, andPath: expected.path))
+        precondition(resets == 1)
+    }
+    print("Package paths, versions, signature matching and simulated Accessibility resets passed.")
 }
