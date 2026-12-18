@@ -166,7 +166,7 @@ Download a fresh ZIP from **Code → Download ZIP**, extract it and [review the 
 make locations
 ```
 
-The guides and `make locations` show the full revision, for example `0.5.5.1`. Finder may show the three-part macOS version `0.5.5`. Build 11 identifies this revision.
+The guides and `make locations` show the full version. This release is **0.5.6 (build 12)**. The previous release, 0.5.5.1 (build 11), may appear as 0.5.5 in Finder.
 
 Note the full path of the copy to update. The list includes versions and running status for apps directly inside `~/Applications` and `/Applications`, plus running copies elsewhere. For a stopped app in another folder, find its path in Finder.
 
@@ -249,7 +249,7 @@ Quit the app, remove its [login item](#open-at-login) if you added one, turn off
 
 Some windows may be missing or resist activation. System Settings and Passwords have been reported to appear in the list without coming to the front. Steam's main window has appeared in the list, but focus order for multiple helper-owned windows still needs verification. Full-screen windows, Spaces and multiple displays can behave differently across apps.
 
-Contributors can run `make test` in a logged-in graphical session. It covers switching, guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. The report checker compares both reports with the full list of compiled tests. Run `make test-package` to check install paths, version comparisons and signature changes on temporary signed apps. The tests simulate guide launches and permission resets. Tests are optional for installation.
+Contributors can run `make test` in a logged-in graphical session. It covers switching, guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. The report checker compares both reports with the full list of compiled tests. Any skipped, failed or missing test fails the check. If a desktop test was skipped, run `make test` from Terminal while logged in to macOS. Run `make test-package` to check install paths, version comparisons and signature changes on temporary signed apps. The tests simulate guide launches and permission resets. Tests are optional for installation.
 
 ## License
 

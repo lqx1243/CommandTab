@@ -80,6 +80,10 @@ func testPackaging() throws {
     precondition(hotfix.description.hasSuffix("0.5.5.1 (build 11)"))
     try release.checkUpgrade(to: hotfix)
     precondition(rejects(try hotfix.checkUpgrade(to: release)))
+    let nextRelease = try Installation(fixture("Next.app", "0.5.6", "12"))!
+    precondition(nextRelease.description.hasSuffix("0.5.6 (build 12)"))
+    try hotfix.checkUpgrade(to: nextRelease)
+    precondition(rejects(try nextRelease.checkUpgrade(to: hotfix)))
 
     // Sign two disposable, same-version apps. A changed resource changes their
     // ad hoc identity. Never run either executable or the real reset command.

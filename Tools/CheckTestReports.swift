@@ -20,10 +20,18 @@ func check(_ path: String, expected: [String]) throws {
         fail("\(path) expected \(expected.count) tests, found \(cases.count). Missing \(missing), unexpected \(unexpected).")
     }
 
-    // Conditional skips are reported, but each run must complete at least one test.
-    guard try !report.nodes(forXPath: "/testsuites/testsuite/testcase[not(skipped)]").isEmpty,
-          try report.nodes(forXPath: "//failure | //error").isEmpty else {
-        fail("\(path) contains failures or no completed tests.")
+    // A skipped case still appears in the test list. Check both the case
+    // markers and the summary, even if only one of them reports a skip.
+    let skipped = try report.nodes(forXPath: "//testcase[skipped]/@name").compactMap(\.stringValue)
+    if !skipped.isEmpty {
+        fail("\(path) skipped tests: \(skipped.joined(separator: ", ")). Run make test in a graphical session.")
+    }
+    let counts = try report.nodes(forXPath: "//@skipped | //@failures | //@errors")
+    if let invalid = counts.first(where: { $0.stringValue != "0" }) {
+        fail("\(path) expected zero \(invalid.name ?? "issues"), found \(invalid.stringValue ?? "an invalid count").")
+    }
+    guard !cases.isEmpty, try report.nodes(forXPath: "//skipped | //failure | //error").isEmpty else {
+        fail("\(path) has skipped, failed or missing tests.")
     }
 }
 
