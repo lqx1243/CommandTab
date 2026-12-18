@@ -1,9 +1,17 @@
 import AppKit
 import ServiceManagement
 
-// This panel lives only in the process started with --login-guide.
+// The switcher owns its Accessibility panel. Only --login-guide runs a separate event loop.
 @MainActor
-final class LoginGuide: NSPanel {
+final class SettingsGuide: NSPanel {
+    enum Purpose: CaseIterable {
+        case accessibility, login
+
+        var title: AppStrings.Key { self == .login ? .loginTitle : .accessibilityTitle }
+        var steps: AppStrings.Key { self == .login ? .loginSteps : .accessibilitySteps }
+    }
+
+    let purpose: Purpose
     static let settingsID = "com.apple.systempreferences"
     static let size = NSSize(width: 344, height: 196)
     private let direction = NSImageView()
@@ -14,7 +22,7 @@ final class LoginGuide: NSPanel {
     private let isEnabled: () -> Bool
     private var onFinish: ((Bool) -> Void)?
 
-    static func run() {
+    static func runLoginGuide() {
         let bundle = Bundle.main
         let strings = AppStrings.current
         guard bundle.bundleURL.pathExtension.lowercased() == "app" else {
@@ -30,8 +38,8 @@ final class LoginGuide: NSPanel {
             return
         }
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let panel = LoginGuide(appURL: bundle.bundleURL, version: version, strings: strings,
-                               isEnabled: enabled) { confirmed in
+        let panel = SettingsGuide(purpose: .login, appURL: bundle.bundleURL, version: version, strings: strings,
+                                  isEnabled: enabled) { confirmed in
             if confirmed { print(strings[.loginEnabled]) }
             // Only this command's event loop is running. The switcher is a separate process.
             app.terminate(nil)
@@ -40,8 +48,19 @@ final class LoginGuide: NSPanel {
         withExtendedLifetime(panel) { app.run() }
     }
 
-    init(appURL: URL, version: String, strings: AppStrings, isEnabled: @escaping () -> Bool,
-         onFinish: @escaping (Bool) -> Void) {
+    func showAccessibilitySettings() {
+        // The deep link is best-effort. Keep the manual route in the card on every OS.
+        let workspace = NSWorkspace.shared
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+        if !workspace.open(url), let settings = workspace.urlForApplication(withBundleIdentifier: Self.settingsID) {
+            workspace.open(settings)
+        }
+        schedulePlacement()
+    }
+
+    init(purpose: Purpose, appURL: URL, version: String, strings: AppStrings,
+         isEnabled: @escaping () -> Bool, onFinish: @escaping (Bool) -> Void) {
+        self.purpose = purpose
         self.appURL = appURL
         self.isEnabled = isEnabled
         self.onFinish = onFinish
@@ -50,7 +69,7 @@ final class LoginGuide: NSPanel {
                    styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: true)
         isReleasedWhenClosed = false
-        title = strings[.loginTitle]
+        title = strings[purpose.title]
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         isMovableByWindowBackground = true
@@ -82,7 +101,7 @@ final class LoginGuide: NSPanel {
         close.frame = NSRect(x: 305, y: 156, width: 25, height: 25)
         body.addSubview(close)
 
-        let steps = label(strings[.loginSteps], NSRect(x: 16, y: 97, width: 312, height: 52),
+        let steps = label(strings[purpose.steps], NSRect(x: 16, y: 97, width: 312, height: 52),
                           .systemFont(ofSize: 13))
         steps.maximumNumberOfLines = 0
         steps.lineBreakMode = .byWordWrapping
@@ -123,9 +142,8 @@ final class LoginGuide: NSPanel {
         onFinish(confirmed)
     }
 
-    // Only a positive response from our own service can confirm registration.
-    // A manually added item may appear in Settings before this API reflects it.
-    @objc func checkLoginStatus() {
+    // Check again before presentation in case access was granted during placement.
+    @objc func checkStatus() {
         guard onFinish != nil else { return }
         if isEnabled() { finish(confirmed: true) }
     }
@@ -145,6 +163,7 @@ final class LoginGuide: NSPanel {
 
     private func place(attempt: Int) {
         pending = nil
+        guard onFinish != nil else { return }
         let screens = NSScreen.screens
         guard let primary = screens.first else { dismissGuide(); return }
         var window: NSRect?
@@ -164,10 +183,12 @@ final class LoginGuide: NSPanel {
         let (origin, symbol) = Self.placement(beside: window, visible: screen.visibleFrame)
         direction.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         setFrameOrigin(origin)
-        checkLoginStatus()
+        checkStatus()
         guard onFinish != nil else { return }
         orderFrontRegardless()
-        statusTimer = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(checkLoginStatus),
+        // The main app already checks Accessibility on its preferences timer.
+        guard purpose == .login else { return }
+        statusTimer = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(checkStatus),
                                            userInfo: nil, repeats: true)
         statusTimer?.tolerance = 0.2
     }

@@ -38,7 +38,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         }
         // A guide has its own short-lived process, even if the switcher is running.
         if CommandLine.arguments.dropFirst().contains("--login-guide") {
-            LoginGuide.run()
+            SettingsGuide.runLoginGuide()
             return
         }
         let application = NSApplication.shared
@@ -66,6 +66,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     private let iconMotion = MenuIconMotion()
     private var settingsTimer: Timer?
     private var previouslyTrusted: Bool?
+    private var accessibilityGuide: SettingsGuide?
     private var revision = 0
     private var showAfter: DispatchTime?
     private var emptyUntil: DispatchTime?
@@ -102,10 +103,6 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
 
-        if !AXIsProcessTrusted() {
-            let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-        }
         checkSettings()
         settingsTimer = Timer.scheduledTimer(
             timeInterval: 2, target: self, selector: #selector(checkSettings), userInfo: nil, repeats: true
@@ -119,6 +116,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         if previous.animateIcon && !menuPreferences.animateIcon {
             iconMotion.reset(on: status?.button)
         }
+        // A same-named entry in Settings cannot establish trust for this running build.
         let trusted = AXIsProcessTrusted()
         guard trusted != previouslyTrusted else {
             // Leave a temporary Quit menu or ongoing animation alone on ordinary
@@ -126,6 +124,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
             if menuPreferences.showIcon != previous.showIcon && hotKeys.isActive { updateStatus(.activeStatus) }
             return
         }
+        updateAccessibilityGuide(trusted: trusted, atLaunch: previouslyTrusted == nil)
         if trusted {
             guard hotKeys.start() else {
                 let alert = NSAlert()
@@ -144,6 +143,24 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         }
         previouslyTrusted = trusted
         updateStatus(trusted ? .activeStatus : .permissionStatus)
+    }
+
+    // Closing the guide doesn't stop polling. Later revocation shows the warning icon only.
+    func updateAccessibilityGuide(trusted: Bool, atLaunch: Bool,
+                                  present: @MainActor (SettingsGuide) -> Void = { $0.showAccessibilitySettings() }) {
+        if trusted {
+            accessibilityGuide?.dismissGuide()
+            return
+        }
+        guard atLaunch, accessibilityGuide == nil else { return }
+        let bundle = Bundle.main
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let guide = SettingsGuide(purpose: .accessibility, appURL: bundle.bundleURL, version: version,
+                                  strings: .current, isEnabled: { AXIsProcessTrusted() }) { [weak self] _ in
+            self?.accessibilityGuide = nil
+        }
+        accessibilityGuide = guide
+        present(guide)
     }
 
     // A hidden icon is never a reason to suppress a permission or shortcut warning.
@@ -335,6 +352,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         iconMotion.reset()
         settingsTimer?.invalidate()
+        accessibilityGuide?.dismissGuide()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         hotKeys.stop()

@@ -54,6 +54,9 @@ func testPackaging() throws {
     precondition(rejects(try renamed.requireStopped(nil)))
     precondition(rejects(try renamed.requireStopped([renamed])))
     try renamed.requireStopped([development])
+    precondition(rejects(try requireAllStopped(nil)))
+    precondition(rejects(try requireAllStopped([development])))
+    try requireAllStopped([])
 
     let newer = try Installation(fixture("System/New.app", "0.5.10", "1"))!
     let both = try discover()

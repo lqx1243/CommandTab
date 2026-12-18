@@ -25,7 +25,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 > **运行任何构建或测试命令前，请先自行审核这次下载的源码。** 构建脚本可以在你的 Mac 上执行命令。获得辅助功能授权后，CommandTab 可以过滤全局按键事件，并将其他应用的窗口置前。
 
 - 检查 [Makefile](Makefile)、[打包脚本](Tools/PackageApp.swift) 和 [Package.swift](Package.swift)，确认有没有意料之外的命令、下载或依赖。
-- 检查[应用源码](Sources/CommandTab)，尤其是[按键过滤](Sources/CommandTab/HotKeys.swift)、[窗口处理](Sources/CommandTab/DesktopWindow.swift)和[可选的登录引导](Sources/CommandTab/LoginGuide.swift)。留意记录按键、保存窗口标题、向外发送数据等恶意或异常行为。
+- 检查[应用源码](Sources/CommandTab)，尤其是[按键过滤](Sources/CommandTab/HotKeys.swift)、[窗口处理](Sources/CommandTab/DesktopWindow.swift)和[辅助功能与登录引导](Sources/CommandTab/SettingsGuide.swift)。留意记录按键、保存窗口标题、向外发送数据等恶意或异常行为。
 - 如果打算运行测试，也请先审核[应用测试](Tests/CommandTabTests)和[打包工具测试](Tools/PackageAppTests.swift)。
 
 **自行检查并确认可信后，再在本机编译你审核过的那份源码。** 如有疑虑，请先停止，不要编译、运行或授予权限。
@@ -46,13 +46,23 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
    ```
 
 3. 访达会选中生成的应用。把它拖到「应用程序」或个人的 `~/Applications` 文件夹，**从最终位置首次打开**。
-4. 在「系统设置 → 隐私与安全性 → 辅助功能」允许 CommandTab。找不到时，点 **＋** 添加实际安装的应用。请避免让多个工具同时接管 ⌘ Tab。
+4. [允许 CommandTab 使用辅助功能](#允许使用辅助功能)。请避免让多个工具同时接管 ⌘ Tab。
 
 `make app` 会在本机编译当前架构的程序，打包图标和中英文资源，再签名并校验。默认使用临时签名，也可[指定签名身份](#更新后保留辅助功能授权)。构建不会启动程序或重置权限。
 
+### 允许使用辅助功能
+
+从 **0.5.5** 起，如果启动时尚未获得授权，CommandTab 会尝试直接打开「系统设置 → 隐私与安全性 → 辅助功能」。如果没有跳到这一页，请按这个路径手动进入。打开列表中 CommandTab 旁边的开关。
+
+临时提示卡会显示当前运行的应用版本和路径。空间足够时，箭头会指向系统设置窗口。点「在访达中显示」可核对路径。如果列表里没有它，点系统设置中的 **＋**，选中这份 `CommandTab.app`。
+
+CommandTab 约每两秒用 `AXIsProcessTrusted()` 检查一次当前进程的授权状态。授权后，提示卡会自动收起。手动点「关闭」后，程序会继续检查，本次运行不会再次弹出提示卡。
+
+**同名条目已经开启，提示卡却仍在？** 这可能是旧版本留下的记录。CommandTab 无法确认已有条目属于哪份应用。先在访达中核对路径。确认开关已开仍无效时，选中失效的旧项，先点 **−** 移除，再点 **＋** 添加当前副本。无法移除时请参阅[手动恢复步骤](#更新后重新允许辅助功能仍无效)。应用启动时不会清除授权。
+
 ### 登录时打开
 
-习惯手动启动的话，可以跳过这一节。登录引导需要 **0.5.4 或更新版本**。如果安装的是 0.5.3，请[先更新](#更新与移除)。
+习惯手动启动的话，可以跳过这一节。登录引导只在运行 `--login-guide` 命令时出现，使用与辅助功能引导相同的提示卡。它需要 **0.5.4 或更新版本**。如果安装的是 0.5.3，请[先更新](#更新与移除)。
 
 安装后，使用引导无需源码或开发工具。如果应用位于系统「应用程序」文件夹，在终端的任意目录运行以下命令。
 
@@ -118,7 +128,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 /Applications/CommandTab.app/Contents/MacOS/CommandTab --status
 ```
 
-命令输出一行 JSON 后立即退出，不启动切换器，也不请求辅助功能授权。
+命令输出一行 JSON 后立即退出，不启动切换器，不打开任何引导，也不请求辅助功能授权。
 
 ```json
 {"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
@@ -142,7 +152,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
 ## 权限和隐私
 
-CommandTab 只主动请求辅助功能授权。你可以随时在系统设置中撤销授权。
+CommandTab 只需要辅助功能授权。你可以随时在系统设置中撤销授权。
 
 - 全局事件过滤器读取按下和松开事件的键码以识别 Tab，并检查修饰键和 Tab 的重复状态。其他键直接放行。程序不提取输入字符，不保存按键记录。
 - 窗口识别使用辅助功能接口和系统窗口元数据。为了识别[助手进程](Sources/CommandTab/WindowSource.swift)持有的窗口，程序还会核对父进程 ID 和应用包路径。界面显示窗口标题和应用图标。最近使用历史只在内存中保留，最多 512 个窗口标识。
@@ -174,11 +184,23 @@ make update APP="$HOME/Mac Tools/CommandTab.app" && open "$HOME/Mac Tools/Comman
 
 指定的应用必须存在，所在文件夹需要可写。路径错误时更新会停止。省略 `APP` 时，`make update` 若发现多个候选就会停止。只有找不到其他候选时，才会选用当前源码目录中未运行的 `build/CommandTab.app`。
 
-`make update` 会签名并校验新应用，内容完全一致时跳过替换。程序仍在运行、目标版本更高或同版本构建号更高时，拒绝覆盖。命令不会下载代码、退出应用或清除权限。
+`make update` 会签名并校验新应用，内容完全一致时跳过替换。程序仍在运行、目标版本更高或同版本构建号更高时，拒绝覆盖。命令不会下载代码或退出应用，默认保留原有授权记录。
 
 替换前，旧版会备份到**新版源码目录下的 `.build/`**。如需保留备份，请先把它移到别处，再删除源码文件夹。
 
+#### 更新临时签名版本时可选择清除旧授权
+
+如果每次本地更新后都碰到辅助功能开关已开却无效，可以**用下面的命令替代普通更新命令**。先退出所有 CommandTab 副本和引导，保留原应用供备份。
+
+```sh
+make update APP="/Applications/CommandTab.app" RESET_ACCESSIBILITY=1 && open "/Applications/CommandTab.app"
+```
+
+只有成功替换应用且新旧临时签名确实不同时，才会重置当前用户对**所有同标识 CommandTab 副本**的辅助功能记录。新版打开后请重新允许。其他应用和登录项不受影响。内容相同时会跳过，因此已经更新却无法授权时请按[手动恢复步骤](#更新后重新允许辅助功能仍无效)处理。
+
 ### 更新后保留辅助功能授权
+
+使用命令行工具在本机编译时，无需安装完整 Xcode，也无需注册 Apple 开发者账户。只发布源码同样无需付费会员。可在完整 Xcode 中使用[免费 Apple 账户的 Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account/) 进行本机开发。若创建了可用的 [Apple Development 签名身份](https://developer.apple.com/help/account/certificates/certificates-overview/)，可以按下文复用。选择 Sign to Run Locally 仍然使用临时签名。对外分发已编译应用时使用的 Developer ID 和公证另有要求。
 
 即使版本号相同，换一个源码目录编译也可能使临时签名变化。**先试 ⌘ Tab，切换正常就无需改权限。** 若菜单栏提示缺少授权，到「隐私与安全性 → 辅助功能」核对当前安装的副本，必要时重新允许。
 
@@ -208,7 +230,7 @@ tccutil reset Accessibility local.commandtab.CommandTab
 
 特殊窗口可能缺失或无法置前。已有「系统设置」和「密码」可见却无法切入的反馈。Steam 主窗口已能列出，助手进程持有多个窗口时的焦点顺序仍需核实。全屏、跨桌面和外接显示器的表现也可能因应用而异。
 
-开发者可在已登录图形桌面的 Mac 上运行 `make test`，检查窗口切换、登录引导的布局和状态处理。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。`make test-package` 会用临时副本检查安装路径选择和版本比较。安装无需运行测试。
+开发者可在已登录图形桌面的 Mac 上运行 `make test`，检查窗口切换、引导卡片的布局和状态处理。测试使用本进程的不可见窗口和模拟按键，读取窗口层级与边界，不向其他应用发送按键。`make test-package` 会用临时副本检查安装路径选择和版本比较。安装无需运行测试。
 
 ## 许可证
 

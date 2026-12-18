@@ -4,7 +4,8 @@ struct AppStrings {
     enum Key: String, CaseIterable {
         case quitMenu, quitButton, activeStatus, permissionStatus, interruptedStatus
         case shortcutError, shortcutRecovery, emptyTitle, minimizedHint
-        case loginTitle, loginSteps, loginEnabled, revealApp, closeGuide, needAppBundle
+        case loginTitle, loginSteps, loginEnabled, accessibilityTitle, accessibilitySteps
+        case revealApp, closeGuide, needAppBundle
     }
 
     static let current = AppStrings(preferences: Locale.preferredLanguages)

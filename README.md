@@ -25,7 +25,7 @@ Download the source from **Code → Download ZIP** on the repository page and un
 > **Review the exact source you downloaded before running any build or test command.** Build scripts can execute code on your Mac. Once you grant Accessibility access, CommandTab can filter keyboard events across apps and bring windows to the front.
 
 - Check [Makefile](Makefile), the [packaging script](Tools/PackageApp.swift) and [Package.swift](Package.swift) for unexpected commands, downloads or dependencies.
-- Inspect the [app source](Sources/CommandTab), especially the [keyboard filter](Sources/CommandTab/HotKeys.swift), [window handling](Sources/CommandTab/DesktopWindow.swift) and [optional login guide](Sources/CommandTab/LoginGuide.swift). Look for malicious or unexpected behavior such as recording keystrokes, saving window titles or sending data over the network.
+- Inspect the [app source](Sources/CommandTab), especially the [keyboard filter](Sources/CommandTab/HotKeys.swift), [window handling](Sources/CommandTab/DesktopWindow.swift) and [Accessibility and login guides](Sources/CommandTab/SettingsGuide.swift). Look for malicious or unexpected behavior such as recording keystrokes, saving window titles or sending data over the network.
 - If you plan to run the [app tests](Tests/CommandTabTests) or [packaging tests](Tools/PackageAppTests.swift), review those files too.
 
 **Only build the copy you reviewed, and only if you trust it.** If anything looks suspicious, stop before compiling, running the app or granting access.
@@ -46,13 +46,23 @@ The deployment target is macOS 14. Building requires a **Swift 6** toolchain. In
    ```
 
 3. Finder selects the app. Drag it to Applications or `~/Applications` and **open it from its final location**.
-4. Allow CommandTab under **System Settings → Privacy & Security → Accessibility**. If it’s missing, click **+** and select the installed app. Avoid running two switchers that both handle ⌘ Tab.
+4. [Grant Accessibility access](#grant-accessibility-access) to CommandTab. Avoid running two switchers that both handle ⌘ Tab.
 
 The build targets the local architecture, bundles the icon and translations, and verifies the signature. It uses ad hoc signing by default. You can also [choose a signing identity](#keeping-accessibility-access). Building does not launch the app or reset permissions.
 
+### Grant Accessibility access
+
+Starting with **0.5.5**, if CommandTab lacks access at launch, it tries to open **System Settings → Privacy & Security → Accessibility**. If it opens the wrong page, follow that path manually. Turn on CommandTab in the list.
+
+A temporary card shows the running app’s version and path. An arrow points to System Settings when there’s room. Click **Show in Finder** to confirm the path. If the app is missing, click **+** in System Settings and select that `CommandTab.app`.
+
+CommandTab checks the current process’s access with `AXIsProcessTrusted()` about every two seconds. The card closes when access is granted. If you click **Close**, checks continue and the card stays closed until the next launch.
+
+**Already enabled but still seeing the card?** The entry may belong to an earlier build. CommandTab can’t tell which copy an existing entry belongs to. Confirm the path in Finder. If the switch stays on but the running copy still lacks access, select the stale entry and click **−** before using **+** to add this copy. If removal is unavailable, follow the [manual recovery steps](#if-accessibility-still-fails-after-an-update). The app never clears permissions at startup.
+
 ### Open at login
 
-Skip this section if you prefer to start CommandTab manually. The guide requires **0.5.4 or later**. If you have 0.5.3, [update first](#update-or-remove).
+Skip this section if you prefer to start CommandTab manually. The login guide appears only when you run `--login-guide` and uses the same card as the Accessibility guide. It requires **0.5.4 or later**. If you have 0.5.3, [update first](#update-or-remove).
 
 Once installed, the guide needs no source folder or developer tools. For an app in Applications, run this command from any directory in Terminal.
 
@@ -118,7 +128,7 @@ From **0.5.3** onward, scripts and agents can query the installed app from any d
 /Applications/CommandTab.app/Contents/MacOS/CommandTab --status
 ```
 
-The command prints one line of JSON and exits without starting the switcher or requesting Accessibility access.
+The command prints one line of JSON and exits. It doesn’t start the switcher, open either guide or request Accessibility access.
 
 ```json
 {"animateMenuBarIcon":true,"running":true,"showMenuBarIcon":true}
@@ -142,7 +152,7 @@ Some [tests](Tests/CommandTabTests) check the original defaults. For the delay e
 
 ## Access and privacy
 
-Accessibility is the only permission CommandTab requests. You can revoke it in System Settings at any time.
+Accessibility is the only permission CommandTab needs. You can revoke it in System Settings at any time.
 
 - The session event filter reads key codes on key-down and key-up to identify Tab. It checks modifiers and Tab repeats, passing other keys through. It does not extract typed characters or log keystrokes.
 - Window matching uses Accessibility and system window metadata. To identify windows owned by [helper processes](Sources/CommandTab/WindowSource.swift), the app also checks parent process IDs and app bundle paths. The panel shows titles and icons. Recent window history holds up to 512 window identifiers in memory.
@@ -174,11 +184,23 @@ make update APP="$HOME/Mac Tools/CommandTab.app" && open "$HOME/Mac Tools/Comman
 
 An explicit path must point to an existing app in a writable folder. A wrong path stops the update. Without `APP`, `make update` stops if it finds multiple candidates. It falls back to an inactive `build/CommandTab.app` in the current source folder only if no other candidates are found.
 
-`make update` signs and verifies the new app, skips identical bundles and refuses to replace a running copy or downgrade the version or same-version build number. It never downloads code, quits the app or clears permissions.
+`make update` signs and verifies the new app, skips identical bundles and refuses to replace a running copy or downgrade the version or same-version build number. It does not download code or quit the app. The default update preserves the existing permission record.
 
 Before replacing the app, the updater saves the old copy in **`.build/` inside the new source folder**. To keep the backup, move it elsewhere before deleting that folder.
 
+#### Optional cleanup when updating an ad hoc build
+
+If you have repeatedly seen an enabled but ineffective Accessibility switch after a local update, you can request a reset **instead of the normal update command**. Quit every copy and guide first. Keep the existing app in place for the backup.
+
+```sh
+make update APP="/Applications/CommandTab.app" RESET_ACCESSIBILITY=1 && open "/Applications/CommandTab.app"
+```
+
+Only after a successful replacement with a different ad hoc signature does this option reset Accessibility for **all CommandTab copies with the same bundle ID** in your account. Approve the new copy when it opens. Other apps and login items are unaffected. An identical build skips cleanup. If you already updated, use [manual recovery](#if-accessibility-still-fails-after-an-update) instead.
+
 ### Keeping Accessibility access
+
+Building locally with Command Line Tools requires neither the full Xcode app nor an Apple developer account. Sharing the source is free. A [free Apple Account](https://developer.apple.com/help/account/basics/about-your-developer-account/) can use a Personal Team in Xcode for local development. If Xcode creates a usable [Apple Development identity](https://developer.apple.com/help/account/certificates/certificates-overview/), you can reuse it below. Selecting Sign to Run Locally still uses ad hoc signing. Developer ID and notarization for distributing a finished app are separate.
 
 Rebuilding the same version in a different source folder can change the signed binary. **Try ⌘ Tab before changing any permissions.** If it works, you're done. If the menu shows a permission warning, check the installed copy in **Privacy & Security → Accessibility** and allow it again if needed.
 
@@ -208,7 +230,7 @@ Quit the app, remove its [login item](#open-at-login) if you added one, turn off
 
 Some windows may be missing or resist activation. System Settings and Passwords have been reported to appear in the list without coming to the front. Steam's main window has appeared in the list, but focus order for multiple helper-owned windows still needs verification. Full-screen windows, Spaces and multiple displays can behave differently across apps.
 
-Contributors can run `make test` in a logged-in graphical session. It covers switching, login guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. Run `make test-package` to check installation selection and version comparisons on temporary fixtures. Tests are optional for installation.
+Contributors can run `make test` in a logged-in graphical session. It covers switching, guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. Run `make test-package` to check installation selection and version comparisons on temporary fixtures. Tests are optional for installation.
 
 ## License
 

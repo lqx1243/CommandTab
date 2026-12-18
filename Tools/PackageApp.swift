@@ -1,4 +1,4 @@
-// Build-time only. No downloads, login item changes or permission resets.
+// Build-time only. A scoped Accessibility reset requires an explicit update option.
 import AppKit
 import Darwin
 import Security
@@ -191,7 +191,8 @@ func package() throws {
     guard let identity = environment["SIGN_IDENTITY"], !identity.isEmpty else {
         throw Failure("A signing identity is required. Use - for ad hoc signing.")
     }
-    if previous != nil, identity == "-", try !isAdHoc(target) {
+    let oldHash = previous != nil && identity == "-" ? try adHocHash(target) : nil
+    if previous != nil, identity == "-", oldHash == nil {
         throw Failure("Set SIGN_IDENTITY to the original signing identity, or build at a new location.")
     }
 
@@ -215,6 +216,7 @@ func package() throws {
     }
     try run("/usr/bin/codesign", ["--force", "--sign", identity, "--timestamp=none", candidate.path])
     try run("/usr/bin/codesign", ["--verify", "--strict", candidate.path])
+    var resetAfterInstall = false
     if let previous {
         guard let next = try Installation(candidate) else { throw Failure("Missing staged app.") }
         try previous.checkUpgrade(to: next)
@@ -223,7 +225,13 @@ func package() throws {
             return
         }
         if updating {
-            try previous.requireStopped(runningApps())
+            let running = try runningApps()
+            try previous.requireStopped(running)
+            if environment["RESET_ACCESSIBILITY"] == "1", let oldHash,
+               let newHash = try adHocHash(candidate), oldHash != newHash {
+                try requireAllStopped(running)
+                resetAfterInstall = true
+            }
             let backup = ".build/CommandTab-\(UUID()).previous"
             try files.copyItem(atPath: target.path, toPath: backup)
             print("Previous version saved to \(backup)")
@@ -234,9 +242,25 @@ func package() throws {
     let result = renamex_np(candidate.path, target.path, UInt32(previous == nil ? RENAME_EXCL : RENAME_SWAP))
     guard result == 0 else { throw Failure("Could not install \(target.path): \(String(cString: strerror(errno)))") }
     print("Installed \(target.path)")
+    if resetAfterInstall {
+        // This affects the bundle ID across all paths. Never reset on a failed swap.
+        do {
+            try requireAllStopped(runningApps())
+            try run("/usr/bin/tccutil", ["reset", "Accessibility", bundleID])
+            print("Reopen the installed app and allow Accessibility for the new build.")
+        } catch {
+            throw Failure("Update installed, but Accessibility reset failed. \(error.localizedDescription)")
+        }
+    }
 }
 
-func isAdHoc(_ app: URL) throws -> Bool {
+func requireAllStopped(_ running: [Installation]?) throws {
+    guard running?.isEmpty == true else {
+        throw Failure("Quit all CommandTab copies and guides before resetting shared Accessibility access.")
+    }
+}
+
+func adHocHash(_ app: URL) throws -> Data? {
     var code: SecStaticCode?
     var info: CFDictionary?
     guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
@@ -244,7 +268,11 @@ func isAdHoc(_ app: URL) throws -> Bool {
           let flags = (info as? [String: Any])?[kSecCodeInfoFlags as String] as? UInt32 else {
         throw Failure("Cannot identify the existing signature at \(app.path). Build at a new location.")
     }
-    return flags & SecCodeSignatureFlags.adhoc.rawValue != 0
+    guard flags & SecCodeSignatureFlags.adhoc.rawValue != 0 else { return nil }
+    guard let hash = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data, !hash.isEmpty else {
+        throw Failure("Cannot read the ad hoc signature at \(app.path).")
+    }
+    return hash
 }
 
 #if !PACKAGE_APP_TESTS
