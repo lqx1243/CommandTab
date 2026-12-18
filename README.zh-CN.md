@@ -58,7 +58,7 @@ CommandTab 使用 Swift 和 AppKit 编写，开发过程中有 AI 辅助。
 
 CommandTab 约每两秒用 `AXIsProcessTrusted()` 检查一次当前进程的授权状态。授权后，提示卡会自动收起。手动点「关闭」后，程序会继续检查，本次运行不会再次弹出提示卡。
 
-**同名条目已经开启，提示卡却仍在？** 这可能是旧版本留下的记录。CommandTab 无法确认已有条目属于哪份应用。先在访达中核对路径。确认开关已开仍无效时，选中失效的旧项，先点 **−** 移除，再点 **＋** 添加当前副本。无法移除时请参阅[手动恢复步骤](#更新后重新允许辅助功能仍无效)。应用启动时不会清除授权。
+若开关已打开而提示卡一直没有消失，请参阅[辅助功能故障排查](#更新后重新允许辅助功能仍无效)。
 
 ### 登录时打开
 
@@ -166,7 +166,7 @@ CommandTab 只需要辅助功能授权。你可以随时在系统设置中撤销
 make locations
 ```
 
-引导卡和 `make locations` 会显示完整版本号。当前版本为 **0.5.6（构建号 12）**。上一个版本 0.5.5.1（构建号 11）在访达中可能显示为 0.5.5。
+引导卡显示版本号。同一版本的不同构建可以用 `make locations` 区分。**0.5.6（构建号 13）** 精简了两张引导卡，构建号 12 起增加了重置授权前的进程复核。
 
 记下要更新的应用的完整路径。列表会显示 `~/Applications` 和 `/Applications` 第一层的应用，以及其他位置正在运行的副本，包括版本和运行状态。如果应用放在其他文件夹且已退出，请在访达中确认路径。
 
@@ -233,7 +233,9 @@ make update APP="$HOME/Applications/CommandTab.app" SIGN_IDENTITY="YOUR_CERTIFIC
 
 ### 更新后重新允许辅助功能仍无效
 
-如果重新允许并重启后，CommandTab 仍提示缺少辅助功能权限，请退出所有副本并关闭所有引导。此时可以按 [Apple 的说明](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos)，仅重置当前用户对 CommandTab 的辅助功能记录。
+先点「在访达中显示」核对当前运行的副本。打开开关后等几秒，若仍有提示，请退出并重新打开该副本。同名条目可能来自旧版。如果更新工具已经清除了旧授权，通常只需重新允许一次。
+
+重新允许后仍无效时，先退出所有 CommandTab 副本并关闭引导。即使系统设置里无法删除条目，也可以按 [Apple 的说明](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos)，在终端中仅重置 CommandTab 的辅助功能记录。
 
 ```sh
 tccutil reset Accessibility local.commandtab.CommandTab

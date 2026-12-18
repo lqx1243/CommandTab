@@ -7,8 +7,8 @@
 "shortcutRecovery" = "系统仍会处理 ⌘ Tab。请检查「隐私与安全性」中的辅助功能授权，再打开 CommandTab。";
 "emptyTitle" = "当前桌面没有可切换的窗口";
 "minimizedHint" = "有窗口已最小化，可从程序坞恢复";
-"accessibilityTitle" = "当前版本未获辅助功能授权";
-"accessibilitySteps" = "在「隐私与安全性 → 辅助功能」打开 CommandTab。\n若同名开关已开仍无效，先选中旧项并点「−」移除，再点「＋」添加下方应用。";
+"accessibilityTitle" = "允许 CommandTab 使用辅助功能";
+"accessibilitySteps" = "在「隐私与安全性 → 辅助功能」中打开开关。\n若列表中没有 CommandTab，点「＋」添加它。";
 "loginTitle" = "登录时打开 CommandTab";
 "loginSteps" = "在「登录时打开」下点「＋」，选择下方应用。\n如果列表里已经有它，直接关闭提示即可。";
 "loginEnabled" = "macOS 已确认 CommandTab 会在登录时打开。";

@@ -66,6 +66,10 @@ import Testing
         let release = try #require(labels.first { $0.stringValue == "CommandTab 0.5.5.1" })
         #expect(release.intrinsicContentSize.width <= release.frame.width)
         let step = try #require(labels.first { $0.stringValue == strings[purpose.steps] })
+        if purpose == .accessibility {
+            #expect(!step.stringValue.contains("−"))
+            #expect(!step.stringValue.contains("tccutil"))
+        }
         #expect(panel.title == strings[purpose.title])
         let heading = try #require(labels.first { $0.stringValue == panel.title })
         #expect(heading.intrinsicContentSize.width <= heading.frame.width)

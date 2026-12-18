@@ -71,7 +71,6 @@ final class SettingsGuide: NSPanel {
         self.appURL = appURL
         self.isEnabled = isEnabled
         self.onFinish = onFinish
-        let closeTitle = strings[.closeGuide]
         super.init(contentRect: NSRect(origin: .zero, size: Self.size),
                    styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: true)
@@ -97,16 +96,8 @@ final class SettingsGuide: NSPanel {
         direction.contentTintColor = .controlAccentColor
         direction.imageScaling = .scaleProportionallyUpOrDown
         body.addSubview(direction)
-        _ = label(title, NSRect(x: 47, y: 158, width: 250, height: 21),
+        _ = label(title, NSRect(x: 47, y: 158, width: Self.size.width - 47 - 16, height: 21),
                   .systemFont(ofSize: 15, weight: .semibold))
-        let close = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill",
-                                           accessibilityDescription: closeTitle)!,
-                             target: self, action: #selector(dismissGuide))
-        close.isBordered = false
-        close.contentTintColor = .secondaryLabelColor
-        close.toolTip = closeTitle
-        close.frame = NSRect(x: 305, y: 156, width: 25, height: 25)
-        body.addSubview(close)
 
         let steps = label(strings[purpose.steps], NSRect(x: 16, y: 97, width: 312, height: 52),
                           .systemFont(ofSize: 13))
@@ -126,7 +117,7 @@ final class SettingsGuide: NSPanel {
 
         let reveal = NSButton(title: strings[.revealApp],
                               target: self, action: #selector(revealApp))
-        let closeButton = NSButton(title: closeTitle, target: self, action: #selector(dismissGuide))
+        let closeButton = NSButton(title: strings[.closeGuide], target: self, action: #selector(dismissGuide))
         for button in [reveal, closeButton] {
             button.bezelStyle = .rounded
             button.sizeToFit()

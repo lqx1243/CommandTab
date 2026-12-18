@@ -58,7 +58,7 @@ A temporary card shows the running app’s version and path. An arrow points to 
 
 CommandTab checks the current process’s access with `AXIsProcessTrusted()` about every two seconds. The card closes when access is granted. If you click **Close**, checks continue and the card stays closed until the next launch.
 
-**Already enabled but still seeing the card?** The entry may belong to an earlier build. CommandTab can’t tell which copy an existing entry belongs to. Confirm the path in Finder. If the switch stays on but the running copy still lacks access, select the stale entry and click **−** before using **+** to add this copy. If removal is unavailable, follow the [manual recovery steps](#if-accessibility-still-fails-after-an-update). The app never clears permissions at startup.
+If the switch is already on and the card stays open, see [Troubleshooting Accessibility after an update](#if-accessibility-still-fails-after-an-update).
 
 ### Open at login
 
@@ -166,7 +166,7 @@ Download a fresh ZIP from **Code → Download ZIP**, extract it and [review the 
 make locations
 ```
 
-The guides and `make locations` show the full version. This release is **0.5.6 (build 12)**. The previous release, 0.5.5.1 (build 11), may appear as 0.5.5 in Finder.
+The guide shows the app version. Use `make locations` to distinguish builds. **0.5.6 (build 13)** simplifies both guides. Build 12 introduced the extra process check before a permission reset.
 
 Note the full path of the copy to update. The list includes versions and running status for apps directly inside `~/Applications` and `/Applications`, plus running copies elsewhere. For a stopped app in another folder, find its path in Finder.
 
@@ -233,7 +233,9 @@ A consistent signing identity can help macOS recognize updates. Changing identit
 
 ### If Accessibility still fails after an update
 
-If CommandTab still shows an Accessibility warning after you allow it again and reopen it, quit all copies and close all guides. As a last resort, [reset only CommandTab’s Accessibility record](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos) for your account.
+Use **Show in Finder** to check which copy is running. If the switch is on, wait a few seconds, then quit and reopen that copy. An earlier build can leave an entry with the same name. An update that already cleared the old record needs only your approval.
+
+If the warning persists after you grant access, quit every CommandTab copy and close its guides. You can [reset just CommandTab’s Accessibility record](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos) in Terminal even if System Settings does not let you remove the entry.
 
 ```sh
 tccutil reset Accessibility local.commandtab.CommandTab
