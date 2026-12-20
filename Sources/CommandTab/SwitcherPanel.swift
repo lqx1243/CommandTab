@@ -128,6 +128,8 @@ final class SwitcherPanel {
     }
 
     func hide(animated: Bool = false) {
+        // Most quick taps finish before the panel has anything to dismiss.
+        guard panel.isVisible || fade.direction != nil || !backdrop.cards.subviews.isEmpty else { return }
         // Releasing during the entrance must dismiss immediately. Only fade
         // after a full entrance, independently of the actual window switch.
         if animated, panel.isVisible, fade.direction == nil,

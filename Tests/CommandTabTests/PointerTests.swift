@@ -6,9 +6,13 @@ import Testing
 // Exercise real AppKit hit testing without ordering the test panel on the desktop.
 final class OffscreenPanel: NSPanel {
     private var shown = false
+    private(set) var dismissals = 0
     override var isVisible: Bool { shown }
     override func orderFrontRegardless() { shown = true }
-    override func orderOut(_ sender: Any?) { shown = false }
+    override func orderOut(_ sender: Any?) {
+        dismissals += 1
+        shown = false
+    }
 }
 
 @MainActor

@@ -119,6 +119,10 @@ private func drainStore(_ queue: DispatchQueue) async {
 @Test @MainActor func onlyLatestHeldStepCanPresentAfterTheInitialDelay() async throws {
     let test = GestureFixture()
     test.app.advance()
+    // This preview is scheduled before two more steps arrive together.
+    await drainStore(test.queue)
+    try #require(test.jobs.count == 1)
+    test.app.advance()
     test.app.advance()
     await drainStore(test.queue)
     try #require(test.jobs.count == 2)
@@ -137,6 +141,7 @@ private func drainStore(_ queue: DispatchQueue) async {
 @Test @MainActor func stalePreviewsCannotShowAfterCancellationOrCommandRelease() async throws {
     let test = GestureFixture()
     test.app.advance()
+    await drainStore(test.queue)
     test.app.endGesture(.invalidate)
     test.app.advance()
     await drainStore(test.queue)
@@ -151,30 +156,46 @@ private func drainStore(_ queue: DispatchQueue) async {
     #expect(test.jobs.count == 2)
 }
 
+@Test @MainActor func cancelledBeforeEnumerationFinishesSkipsSchedulingAndPanelCleanup() async {
+    let test = GestureFixture()
+    let initialDismissals = test.panel.dismissals
+    test.queue.suspend()
+    test.app.advance()
+    test.app.endGesture(.cancel)
+    test.queue.resume()
+    await drainStore(test.queue)
+    #expect(test.jobs.isEmpty)
+    #expect(test.panel.dismissals == initialDismissals)
+    #expect(!test.panel.isVisible)
+}
+
 @Test(arguments: [false, true]) @MainActor
 func emptyQuickTapUsesHintDeadlineAndOldTimerCannotDismissNewNotice(_ minimized: Bool) async throws {
     let test = GestureFixture(minimized: minimized)
+    let initialDismissals = test.panel.dismissals
     test.app.advance()
     test.held = false
     test.app.endGesture(.commit)
     await drainStore(test.queue)
-    try #require(test.jobs.count == 2)
+    // The commit needs a dismissal timer but no delayed preview.
+    try #require(test.jobs.count == 1)
     #expect(test.panel.isVisible)
-    #expect(test.jobs[1].deadline == test.start + .milliseconds(minimized ? 1600 : 850))
+    #expect(test.panel.dismissals == initialDismissals)
+    #expect(test.jobs[0].deadline == test.start + .milliseconds(minimized ? 1600 : 850))
     test.held = true
     test.app.advance()
     await drainStore(test.queue)
-    try #require(test.jobs.count == 3)
-    test.jobs[0].run()
+    try #require(test.jobs.count == 2)
     #expect(!test.panel.isVisible)
-    test.jobs[2].run()
+    #expect(test.panel.dismissals == initialDismissals + 1)
     test.jobs[1].run()
+    test.jobs[0].run()
     test.switcher.finishAnimations()
     #expect(test.panel.isVisible)
     test.app.endGesture(.commit)
     await drainStore(test.queue)
-    try #require(test.jobs.count == 4)
-    test.jobs[3].run()
+    try #require(test.jobs.count == 3)
+    test.jobs[2].run()
     test.switcher.finishAnimations()
     #expect(!test.panel.isVisible)
 }

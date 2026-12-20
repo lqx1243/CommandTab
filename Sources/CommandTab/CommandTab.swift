@@ -328,11 +328,13 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         revision += 1
         let token = revision
         store.advance { [weak self] preview in
+            // Avoid retaining a stale window list until the display deadline.
+            guard let self, token == self.revision else { return }
             guard let preview else {
-                if self?.revision == token { self?.interruptSwitching() }
+                self.interruptSwitching()
                 return
             }
-            self?.schedule(deadline) { [weak self] in
+            self.schedule(deadline) { [weak self] in
                 guard let self, token == self.revision, self.commandDown() else { return }
                 switch preview {
                 case .empty(let minimized):
