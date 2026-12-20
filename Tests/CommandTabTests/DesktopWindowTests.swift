@@ -81,6 +81,12 @@ import Testing
     let selected = try #require(result)
     #expect(selected.id == original[0].id)
 
+    // Entering Mission Control during validation must stop the first AX write.
+    var checked = false
+    #expect(!selected.makeMain(ifAllowed: { checked = true; return false }))
+    #expect(checked)
+    #expect(DesktopWindow.focused(in: getpid()) == original[1].id)
+
     try verifyQueuedTargets(original)
     windows.forEach { $0.close() }
     windows.removeAll()
@@ -92,19 +98,22 @@ import Testing
     try #require(DesktopWindow.focused(in: getpid()) == windows[1].id)
     let queue = DispatchQueue(label: "test.targets")
     var targets: [AXUIElement] = []
+    var allowed = true
     let store = WindowStore(queue: queue, snapshot: {
         ([windows[0], windows[2], windows[1]], windows[0].id)
-    }, checkMinimized: {
+    }, canSwitch: { allowed }, checkMinimized: {
         Issue.record("Nonempty desktops should not trigger the minimized scan")
         return false
-    }, raise: { targets.append($0.id) })
+    }, raise: { target, stillAllowed in
+        if stillAllowed() { targets.append(target.id) }
+    })
     store.observe(.current, resolve: { WindowSource($0) })
     queue.sync {}
     #expect(store.activationSource?.pid == getpid())
     // The previously focused window must outrank the second entry in the list.
     queue.suspend()
     store.advance { _ in }
-    store.finish(.commit) { _ in Issue.record("No target") }
+    store.finish(.commit) { #expect($0 == nil) }
     store.advance { _ in }
     store.finish(.cancel) { _ in Issue.record("Unexpected commit") }
     queue.resume()
@@ -121,10 +130,25 @@ import Testing
 
     for index in [99, 2] {
         store.advance { _ in }
-        store.finish(.commit, clicked: index) { _ in Issue.record("Unexpected empty notice") }
+        store.finish(.commit, clicked: index) { #expect($0 == nil) }
     }
     queue.sync {}
     #expect(targets == [windows[1].id, windows[2].id])
+
+    // Entering an overview after enumeration must suppress both a release
+    // and a click. Leaving it should allow a fresh gesture immediately.
+    for click in [nil, 1] as [Int?] {
+        store.advance { _ in }
+        queue.sync { allowed = false }
+        store.finish(.commit, clicked: click) { #expect($0 == nil) }
+        queue.sync { allowed = true }
+    }
+    #expect(targets == [windows[1].id, windows[2].id])
+    store.advance { _ in }
+    store.finish(.commit) { #expect($0 == nil) }
+    queue.sync {}
+    #expect(targets.last == windows[1].id)
+    #expect(targets.count == 3)
 
     // A helper that rejects both AX notifications still shares activation with its host.
     let host = TestProcess(-1, .regular, "/Example/Client")

@@ -27,9 +27,19 @@ struct WindowStack {
 
     let entries: [Entry]
 
-    static func current() -> WindowStack? {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        guard let info = list as? [[String: Any]] else { return nil }
+    private static func visibleRows() -> [[String: Any]]? {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]]
+    }
+
+    static func canSwitchNow() -> Bool {
+        guard let rows = visibleRows() else { return false }
+        return !SystemOverview.isActive(in: rows)
+    }
+
+    static func current(forSwitching: Bool = false) -> WindowStack? {
+        // Use the same frame for the overview check and the window candidates.
+        guard let info = visibleRows(), !forSwitching || !SystemOverview.isActive(in: info) else { return nil }
         let entries: [Entry] = info.compactMap { row in
             guard row[kCGWindowLayer as String] as? Int == 0,
                   (row[kCGWindowAlpha as String] as? Double ?? 1) > 0,

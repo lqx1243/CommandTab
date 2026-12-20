@@ -115,12 +115,13 @@ struct DesktopWindow: Identifiable {
     }
 
     // WindowServer supplies stacking order and geometry only. Titles come from AX.
-    static func snapshot() -> SwitcherState<DesktopWindow>.Snapshot {
+    static func snapshot() -> SwitcherState<DesktopWindow>.Snapshot? {
+        // A system overview or an unavailable window list is not an empty Space.
+        guard let stack = WindowStack.current(forSwitching: true) else { return nil }
         let workspace = NSWorkspace.shared
         let front = workspace.frontmostApplication
         // Never fall back to every AX handle on every desktop. Query only apps
         // that currently own a regular surface on at least one display.
-        guard let stack = WindowStack.current() else { return ([], nil) }
         let sources = WindowSource.visible(in: stack, applications: workspace.runningApplications)
         return snapshot(in: stack, sources: sources, front: front)
     }
@@ -143,7 +144,7 @@ struct DesktopWindow: Identifiable {
     }
 
     // Select the document before activating its app, which may have many other windows.
-    func makeMain() -> Bool {
+    func makeMain(ifAllowed: () -> Bool = { true }) -> Bool {
         guard !app.isTerminated, !source.process.isTerminated,
               Self.read(id, kAXRoleAttribute) as? String == kAXWindowRole
         else { return false }
@@ -153,14 +154,17 @@ struct DesktopWindow: Identifiable {
             guard let frame, let stack = WindowStack.current(),
                   stack.entries.contains(where: { $0.matches(pid: source.pid, frame: frame) }) else { return false }
         }
+        // AX reads above may block. Check after them, immediately before changing focus.
+        guard ifAllowed() else { return false }
         let main = AXUIElementSetAttributeValue(id, kAXMainAttribute as CFString, kCFBooleanTrue)
         if main == .invalidUIElement { return false }
         let raised = AXUIElementPerformAction(id, kAXRaiseAction as CFString)
         return raised == .success || (raised == .actionUnsupported && main == .success)
     }
 
-    func raise() {
-        guard AXIsProcessTrusted(), !app.isHidden, !source.process.isHidden, makeMain() else { return }
+    func raise(ifAllowed: () -> Bool) {
+        guard AXIsProcessTrusted(), !app.isHidden, !source.process.isHidden,
+              makeMain(ifAllowed: ifAllowed) else { return }
         if !source.process.isActive {
             source.process.activate(options: [])
             AXUIElementPerformAction(id, kAXRaiseAction as CFString)

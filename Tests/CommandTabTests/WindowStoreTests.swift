@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import os
 @testable import CommandTab
 
 @Test func bothWindowNotificationsAreAttemptedEvenWhenTheFirstSucceeds() {
@@ -39,11 +40,11 @@ private func drainStore(_ queue: DispatchQueue) async {
 @Test @MainActor func queuedReleaseSurvivesOnlyAnOrdinaryCancellation() async {
     for end in [WindowStore.End.cancel, .invalidate] {
         let queue = DispatchQueue(label: "test.pendingRelease")
-        let store = WindowStore(queue: queue, snapshot: { ([], nil) }, checkMinimized: { true })
+        let store = WindowStore(queue: queue, snapshot: { ([], nil) }, canSwitch: { true }, checkMinimized: { true })
         var results: [Bool] = []
         queue.suspend()
         store.advance { _ in }
-        store.finish(.commit) { results.append($0) }
+        store.finish(.commit) { if let hint = $0 { results.append(hint) } }
         store.advance { _ in }
         store.finish(end) { _ in Issue.record("Cancelled gesture committed") }
         queue.resume()
@@ -51,7 +52,7 @@ private func drainStore(_ queue: DispatchQueue) async {
         #expect(results == (end == .cancel ? [true] : []))
 
         store.advance { _ in }
-        store.finish(.commit) { results.append($0) }
+        store.finish(.commit) { if let hint = $0 { results.append(hint) } }
         await drainStore(queue)
         #expect(results.count == (end == .cancel ? 2 : 1))
     }
@@ -60,7 +61,7 @@ private func drainStore(_ queue: DispatchQueue) async {
 @Test @MainActor func stopInvalidatesQueuedWorkAndEmptyHintsAreReadOncePerGesture() async {
     let queue = DispatchQueue(label: "test.stop")
     var checks = 0
-    let store = WindowStore(queue: queue, snapshot: { ([], nil) }, checkMinimized: {
+    let store = WindowStore(queue: queue, snapshot: { ([], nil) }, canSwitch: { true }, checkMinimized: {
         checks += 1
         return checks == 1
     })
@@ -69,20 +70,20 @@ private func drainStore(_ queue: DispatchQueue) async {
     for _ in 0..<3 {
         store.advance { if case let .empty(value) = $0 { hints.append(value) } }
     }
-    store.finish(.commit) { _ in Issue.record("Committed after stop") }
+    store.finish(.commit) { #expect($0 == nil) }
     store.stop()
     queue.resume()
     await drainStore(queue)
     #expect(hints == [true, true, true])
     #expect(checks == 1)
     store.advance { _ in }
-    store.finish(.commit) { hints.append($0) }
+    store.finish(.commit) { if let hint = $0 { hints.append(hint) } }
     await drainStore(queue)
     #expect(hints == [true, true, true, false])
 }
 
 // The delegate uses its real queue and panel, but never starts the status item,
-// posts events, checks another app's windows, or waits for a wall-clock deadline.
+// posts events or checks another app's windows. UI deadlines are simulated.
 @MainActor private final class GestureFixture {
     let queue = DispatchQueue(label: "test.delegate")
     let start = DispatchTime.now()
@@ -91,8 +92,16 @@ private func drainStore(_ queue: DispatchQueue) async {
     let panel: OffscreenPanel
     let switcher: SwitcherPanel
     let minimized: Bool
+    let allowed = OSAllocatedUnfairLock(initialState: true)
+    let sawOverview = OSAllocatedUnfairLock(initialState: false)
     lazy var app = CommandTab(
-        store: WindowStore(queue: queue, snapshot: { ([], nil) }, checkMinimized: { [minimized] in minimized }),
+        store: WindowStore(queue: queue, snapshot: { [allowed] in allowed.withLock { $0 } ? ([], nil) : nil },
+                           canSwitch: { [allowed, sawOverview] in
+                               let result = allowed.withLock { $0 }
+                               if !result { sawOverview.withLock { $0 = true } }
+                               return result
+                           },
+                           checkMinimized: { [minimized] in minimized }),
         panel: switcher, now: { [unowned self] in start },
         schedule: { [unowned self] in jobs.append(($0, $1)) },
         commandDown: { [unowned self] in held }
@@ -168,4 +177,101 @@ func emptyQuickTapUsesHintDeadlineAndOldTimerCannotDismissNewNotice(_ minimized:
     test.jobs[3].run()
     test.switcher.finishAnimations()
     #expect(!test.panel.isVisible)
+}
+
+@Test @MainActor func unavailableSnapshotDoesNotScanOrResumeOnRepeat() async {
+    let queue = DispatchQueue(label: "test.overviewStart")
+    var snapshots = 0, scans = 0
+    let store = WindowStore(queue: queue, snapshot: {
+        snapshots += 1
+        return snapshots == 1 ? nil : ([], nil)
+    }, canSwitch: { true }, checkMinimized: {
+        scans += 1
+        return true
+    })
+    // Even if the overview ends before key-up, this gesture has no snapshot.
+    for _ in 0..<3 {
+        store.advance { preview in
+            if let preview { Issue.record("Unexpected preview: \(preview)") }
+        }
+    }
+    store.finish(.commit) { #expect($0 == nil) }
+    await drainStore(queue)
+    #expect(snapshots == 1)
+    #expect(scans == 0)
+
+    store.advance { _ in }
+    store.finish(.commit) { #expect($0 == true) }
+    await drainStore(queue)
+    #expect(snapshots == 2)
+    #expect(scans == 1)
+}
+
+@Test @MainActor func enteringOverviewAfterMinimizedScanSuppressesQuickNotice() async {
+    let queue = DispatchQueue(label: "test.overviewRelease")
+    var allowed = true
+    let store = WindowStore(queue: queue, snapshot: { ([], nil) }, canSwitch: { allowed },
+                            checkMinimized: { allowed = false; return true })
+    store.advance { _ in }
+    var finished = false
+    store.finish(.commit) {
+        #expect($0 == nil)
+        finished = true
+    }
+    await drainStore(queue)
+    #expect(finished)
+}
+
+@Test @MainActor func blockedQuickTapCannotCommitAfterTheAXQueueCatchesUp() async throws {
+    let test = GestureFixture(minimized: true)
+    test.queue.suspend()
+    do {
+        defer { test.queue.resume() }
+        test.allowed.withLock { $0 = false }
+        test.app.advance()
+        test.app.endGesture(.commit)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !test.sawOverview.withLock({ $0 }) && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(test.sawOverview.withLock { $0 })
+        test.allowed.withLock { $0 = true }
+    }
+    await drainStore(test.queue)
+    for job in test.jobs { job.run() }
+    #expect(!test.panel.isVisible)
+}
+
+@Test(arguments: [false, true]) @MainActor
+func overviewDismissesHeldOrReleasedPanelAndInvalidatesOldCallbacks(_ released: Bool) async throws {
+    let test = GestureFixture(minimized: true)
+    test.app.advance()
+    await drainStore(test.queue)
+    try #require(test.jobs.count == 1)
+    test.jobs[0].run()
+    if released {
+        test.app.endGesture(.commit)
+        await drainStore(test.queue)
+    }
+    try #require(test.panel.isVisible)
+    let stale = test.jobs
+    test.allowed.withLock { $0 = false }
+    let deadline = ContinuousClock.now + .seconds(2)
+    while test.panel.isVisible && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(!test.panel.isVisible)
+    test.allowed.withLock { $0 = true }
+    if !released { test.app.endGesture(.commit) }
+    await drainStore(test.queue)
+    for job in stale { job.run() }
+    #expect(!test.panel.isVisible)
+
+    test.app.advance()
+    await drainStore(test.queue)
+    try #require(test.jobs.count == stale.count + 1)
+    test.jobs.last?.run()
+    #expect(test.panel.isVisible)
+    test.app.endGesture(.cancel)
+    await drainStore(test.queue)
 }

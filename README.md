@@ -99,6 +99,8 @@ Menus and notices follow your Mac’s language preference for English or Chinese
 
 The panel respects Reduce Motion. It lists windows on the current desktop of each display, skips hidden and minimized windows, and shows a short notice when the list is empty.
 
+When CommandTab detects **Mission Control** or **Show Desktop**, it closes the panel and cancels any pending selection. Pressing ⌘ Tab in either view leaves windows in place and skips the empty desktop notice. Press ⌘ Tab again after leaving the view to resume switching. Completed switches stay in effect.
+
 ## Customize your build
 
 ### Menu bar icon
@@ -128,7 +130,7 @@ Use `--version` with a copy built from source that includes this command. **Olde
 /Applications/CommandTab.app/Contents/MacOS/CommandTab --version
 ```
 
-This build prints `CommandTab 0.5.6 (build 13)` and exits. The result describes only the copy at the specified path. To see which copy is running, use `make locations` in the source folder.
+This build prints `CommandTab 0.5.7 (build 14)` and exits. The result describes only the copy at the specified path. To see which copy is running, use `make locations` in the source folder.
 
 To read the version and build number without launching the app, adjust the path as needed and run both commands.
 
@@ -183,7 +185,7 @@ Download a fresh ZIP from **Code → Download ZIP**, extract it and [review the 
 make locations
 ```
 
-The guide shows the app version. Use `make locations` to distinguish builds. **0.5.6 (build 13)** simplifies both guides. Build 12 introduced the extra process check before a permission reset.
+The guide shows the app version. Use `make locations` to distinguish builds. **0.5.6 (build 13)** simplified both guides. Build 12 introduced the extra process check before a permission reset.
 
 Note the full path of the copy to update. The list includes versions and running status for apps directly inside `~/Applications` and `/Applications`, plus running copies elsewhere. For a stopped app in another folder, find its path in Finder.
 
@@ -267,6 +269,8 @@ Quit the app, remove its [login item](#open-at-login) if you added one, turn off
 ## Compatibility and tests
 
 Some windows may be missing or resist activation. System Settings and Passwords have been reported to appear in the list without coming to the front. Steam's main window has appeared in the list, but focus order for multiple helper-owned windows still needs verification. Full-screen windows, Spaces and multiple displays can behave differently across apps.
+
+[Mission Control and Show Desktop detection](Sources/CommandTab/SystemOverview.swift) uses the owner, layer and bounds of system windows. These signals may vary with macOS versions, Stage Manager and display layouts. CommandTab checks them only during a switch or while a notice is visible. This requires no additional permissions.
 
 Contributors can run `make test` in a logged-in graphical session. It covers switching, guide placement and status handling. Tests use invisible windows, simulated key events and system window metadata. They do not send keystrokes to other apps. The report checker compares both reports with the full list of compiled tests. Any skipped, failed or missing test fails the check. If a desktop test was skipped, run `make test` from Terminal while logged in to macOS. Run `make test-package` to check install paths, version comparisons and signature changes on temporary signed apps. The tests simulate guide launches and permission resets. Tests are optional for installation.
 

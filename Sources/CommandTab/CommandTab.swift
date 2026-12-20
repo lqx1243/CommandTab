@@ -80,6 +80,9 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     private var revision = 0
     private var showAfter: DispatchTime?
     private var emptyUntil: DispatchTime?
+    private var overviewWatch: Task<Void, Never>?
+
+    deinit { overviewWatch?.cancel() }
 
     init(store: WindowStore = WindowStore(), panel: SwitcherPanel? = nil,
          now: @escaping () -> DispatchTime = { .now() },
@@ -270,10 +273,24 @@ final class CommandTab: NSObject, NSApplicationDelegate {
 
     @objc private func interrupted(_ notification: Notification) {
         guard hotKeys.isActive else { return }
-        hotKeys.cancel(includingCommitted: true)
-        endGesture(.invalidate)
+        interruptSwitching()
         if notification.name == NSWorkspace.activeSpaceDidChangeNotification {
             observe(NSWorkspace.shared.frontmostApplication)
+        }
+    }
+
+    private func interruptSwitching() {
+        hotKeys.cancel(includingCommitted: true)
+        endGesture(.invalidate)
+    }
+
+    private func watchForOverview() {
+        overviewWatch?.cancel()
+        overviewWatch = store.watchForOverview { [weak self] in
+            guard let self else { return }
+            // An old notice may overlap a new key event awaiting delivery.
+            if self.showAfter != nil { self.hotKeys.cancel(includingCommitted: true) }
+            self.endGesture(.invalidate)
         }
     }
 
@@ -303,6 +320,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         if showAfter == nil {
             emptyUntil = nil
             panel.beginGesture()
+            watchForOverview()
         }
         // A quick tap commits without flashing the panel. Ignore late snapshots.
         let deadline = showAfter ?? now() + .milliseconds(110)
@@ -310,6 +328,10 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         revision += 1
         let token = revision
         store.advance { [weak self] preview in
+            guard let preview else {
+                if self?.revision == token { self?.interruptSwitching() }
+                return
+            }
             self?.schedule(deadline) { [weak self] in
                 guard let self, token == self.revision, self.commandDown() else { return }
                 switch preview {
@@ -346,13 +368,23 @@ final class CommandTab: NSObject, NSApplicationDelegate {
         let token = revision
         let hadGesture = showAfter != nil
         showAfter = nil
+        // Keep checking while the release waits for AX, even for a quick tap.
+        if end != .commit { overviewWatch?.cancel() }
         store.finish(end, clicked: clicked) { [weak self] minimized in
-            // An empty desktop is the only quick tap that needs visual feedback.
-            guard let self, hadGesture, token == self.revision else { return }
+            guard let self, token == self.revision else { return }
+            guard hadGesture, let minimized else {
+                self.overviewWatch?.cancel()
+                if self.emptyUntil != nil {
+                    self.emptyUntil = nil
+                    self.panel.hide(animated: false)
+                }
+                return
+            }
             self.presentEmptyNotice(hasMinimizedWindows: minimized)
             guard let deadline = self.emptyUntil else { return }
             self.schedule(deadline) { [weak self] in
                 guard let self, token == self.revision else { return }
+                self.overviewWatch?.cancel()
                 self.emptyUntil = nil
                 self.panel.hide(animated: true)
             }
@@ -364,6 +396,7 @@ final class CommandTab: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        overviewWatch?.cancel()
         iconMotion.reset()
         settingsTimer?.invalidate()
         accessibilityGuide?.dismissGuide()

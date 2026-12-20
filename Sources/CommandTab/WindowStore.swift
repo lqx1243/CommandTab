@@ -13,11 +13,13 @@ final class WindowStore {
     }
 
     private let queue: DispatchQueue
-    private let snapshot: () -> SwitcherState<DesktopWindow>.Snapshot
+    private let snapshot: () -> SwitcherState<DesktopWindow>.Snapshot?
+    private let canSwitch: () -> Bool
     private let checkMinimized: () -> Bool
-    private let raise: (DesktopWindow) -> Void
+    private let raise: (DesktopWindow, () -> Bool) -> Void
     private var state = SwitcherState<DesktopWindow>()
-    private var hasMinimizedWindows = false
+    // Only a confirmed empty desktop has a hint, including the value false.
+    private var emptyHint: Bool?
     private var observer: AXObserver?
     // A verified host/helper pair shares activation even when AX notifications are unavailable.
     private let activation = OSAllocatedUnfairLock<WindowSource?>(initialState: nil)
@@ -25,38 +27,61 @@ final class WindowStore {
     private let context = OSAllocatedUnfairLock(initialState: 0)
 
     init(queue: DispatchQueue = DispatchQueue(label: "CommandTab.windows", qos: .userInitiated),
-         snapshot: @escaping () -> SwitcherState<DesktopWindow>.Snapshot = DesktopWindow.snapshot,
+         snapshot: @escaping () -> SwitcherState<DesktopWindow>.Snapshot? = DesktopWindow.snapshot,
+         canSwitch: @escaping () -> Bool = WindowStack.canSwitchNow,
          checkMinimized: @escaping () -> Bool = {
              DesktopWindow.hasMinimizedWindows(in: NSWorkspace.shared.runningApplications)
          },
-         raise: @escaping (DesktopWindow) -> Void = { $0.raise() }) {
+         raise: @escaping (DesktopWindow, () -> Bool) -> Void = { $0.raise(ifAllowed: $1) }) {
         self.queue = queue
         self.snapshot = snapshot
+        self.canSwitch = canSwitch
         self.checkMinimized = checkMinimized
         self.raise = raise
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.08)
     }
 
-    func advance(_ show: @escaping @MainActor (Preview) -> Void) {
+    // A gesture can be held without any key events. Sample only while it or
+    // its notice is alive, independently of potentially slow AX requests.
+    func watchForOverview(_ interrupt: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+        Task.detached(priority: .userInitiated) { [canSwitch] in
+            while !Task.isCancelled {
+                if !canSwitch() {
+                    await MainActor.run {
+                        if !Task.isCancelled { interrupt() }
+                    }
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+            }
+        }
+    }
+
+    // nil cancels this gesture. An actual empty desktop has a .empty preview.
+    func advance(_ show: @escaping @MainActor (Preview?) -> Void) {
         queue.async { [self] in
             state.advance {
-                let snapshot = self.snapshot()
+                emptyHint = nil
+                guard let snapshot = self.snapshot() else { return ([], nil) }
                 // Minimized apps may have no on-screen surfaces. Only look for
                 // them on an empty desktop, once per gesture, off the UI thread.
-                hasMinimizedWindows = snapshot.windows.isEmpty && checkMinimized()
+                if snapshot.windows.isEmpty { emptyHint = checkMinimized() }
                 return snapshot
             }
-            let preview: Preview
+            let preview: Preview?
             if let index = state.selected {
                 preview = .selection(windows: state.windows, index: index)
+            } else if let emptyHint {
+                preview = .empty(hasMinimizedWindows: emptyHint)
             } else {
-                preview = .empty(hasMinimizedWindows: hasMinimizedWindows)
+                preview = nil
             }
             DispatchQueue.main.async { show(preview) }
         }
     }
 
-    func finish(_ end: End, clicked: Int? = nil, onEmpty: @escaping @MainActor (Bool) -> Void) {
+    // Resolve every release, even if blocked. A nil result needs no notice.
+    func finish(_ end: End, clicked: Int? = nil, onCommit: @escaping @MainActor (Bool?) -> Void) {
         // A new gesture's cancellation only discards its own snapshot. An
         // environment change also invalidates earlier releases still in queue.
         let generation = context.withLock {
@@ -64,6 +89,11 @@ final class WindowStore {
             return $0
         }
         queue.async { [self] in
+            var notice: Bool?
+            defer {
+                emptyHint = nil
+                if end == .commit { DispatchQueue.main.async { [notice] in onCommit(notice) } }
+            }
             // Apply the click to the same frozen list as the keyboard. Never
             // fall back to a different keyboard target for an invalid click.
             if let clicked, !state.select(clicked) {
@@ -72,10 +102,13 @@ final class WindowStore {
             }
             let target = state.finish()
             guard end == .commit, context.withLock({ $0 == generation }) else { return }
+            func stillAllowed() -> Bool {
+                canSwitch() && context.withLock { $0 == generation }
+            }
             if let target {
-                raise(target)
-            } else {
-                DispatchQueue.main.async { [hasMinimizedWindows] in onEmpty(hasMinimizedWindows) }
+                raise(target, stillAllowed)
+            } else if let emptyHint, stillAllowed() {
+                notice = emptyHint
             }
         }
     }
@@ -85,7 +118,7 @@ final class WindowStore {
         queue.async { [self] in
             removeObserver()
             state = SwitcherState()
-            hasMinimizedWindows = false
+            emptyHint = nil
         }
     }
 
